@@ -169,7 +169,7 @@ if (require.main === module) {
   const apart = madeFor() === appVersion() ? "" : `This repository is at ${version()}, made for Baltazar Mail ${madeFor()}; the app beside it is at ${appVersion()}.`;
   if (release && apart) throw new Error(apart);
   if (release && changed().length) throw new Error(`changed in the app since the glue was last compared with it: ${changed().join(", ")}`);
-  if (process.argv.includes("--reviewed")) { fs.writeFileSync(WATCHED, JSON.stringify(watchedNow(), null, 2) + "\n"); console.log("recorded the watched functions as they are now"); }
+  if (process.argv.includes("--reviewed")) { fs.writeFileSync(WATCHED, (JSON.stringify(watchedNow(), null, 2) + "\n").replace(/\n/g, "\r\n")); console.log("recorded the watched functions as they are now"); }
   for (const edition of named.length ? named : Object.keys(app.EDITIONS)) {
     const out = build(edition);
     console.log(`built ${path.relative(ROOT, out)} (${JSON.parse(fs.readFileSync(path.join(out, "manifest.json"), "utf8")).version_name})`);

@@ -20,6 +20,8 @@ import { parse, check, nativeQuery, evaluate } from "./query.js";
 import { arrange } from "./thread.js";
 import { isOpen, close, parseAddrs } from "./compose.js";
 import * as contacts from "./contacts.js";
+import * as rules from "./rules.js";
+import * as rulerun from "./rulerun.js";
 import { noBidi, esc } from "./text.js";
 import { copyText } from "./guide.js";
 
@@ -49,6 +51,7 @@ const DOING = {
   attachment: "fetching an attachment", contacts: "looking up people", mark: "marking messages", move: "moving messages",
   createFolder: "making a folder", renameFolder: "renaming a folder", composing: "reading your draft",
   draft: a => a?.mode === "open_draft" ? "opening a draft" : a?.mode === "replace" ? "rewriting your selection" : "writing a draft",
+  rules: "listing rules", rule: "reading a rule", saveRule: "changing a rule", deleteRule: "deleting a rule", testRule: "testing a rule", runRules: "running rules", ruleActivity: "reading what rules did",
 };
 const LINGER = 1500;
 let doing = "", resting = 0;
@@ -265,11 +268,100 @@ const ARGS = {
   folders: [], messages: ["folder", "limit", "offset"], search: ["query", "folder", "limit", "offset"], message: ["id", "offset", "html"], composing: ["offset", "html"],
   conversation: ["id"], attachment: ["id", "part", "token"], contacts: ["query", "limit"], mark: ["ids", "read", "starred"], move: ["ids", "to"],
   createFolder: ["name", "parent"], renameFolder: ["folder", "name"], draft: ["mode", "id", "to", "cc", "bcc", "subject", "body", "html", "open", "after", "edits", "selection"],
+  rules: [], rule: ["id"], saveRule: ["id", "name", "on", "when", "if", "unless", "then", "stop", "position"], deleteRule: ["id"],
+  testRule: ["id", "if", "unless", "folder", "subfolders", "limit"], runRules: ["id", "folder", "ids"], ruleActivity: ["id", "limit", "offset"],
 };
+
+// ---------- rules ----------
+// A rule as an assistant reads it: its folders by name, its conditions as rule text, and what keeps
+// it from running in words. A rule made or changed by an assistant carries the mark of it
+// (glue/rules.js), which the Rules view shows.
+const refName = ref => { const f = rules.resolve(ref, mail.folders()); return f ? mail.folderName(f) : ref?.path || ""; };
+const refIn = name => { const f = folderOf(name); return { id: String(f.id), path: f.name, type: rules.typeOf(f) }; };
+function ruleOut({ rule: r, problems }, states = {}) {
+  const s = states[r.id];
+  return { id: r.id, name: noBidi(r.name), on: r.on, ready: !problems.length, problems: problems.map(p => p.text), sentence: rules.sentence(r, { name: refName }),
+    when: { arrive: r.when.arrive.map(refName) },
+    if: rules.printText(r.if), unless: rules.printText(r.unless), then: r.then.map(a => a.to && !Array.isArray(a.to) ? { ...a, to: refName(a.to) } : a), stop: r.stop,
+    ...(s?.ran ? { last_acted: new Date(s.ran).toISOString(), last_did: s.result || "" } : {}), ...(r.by === "ai" ? { made_by: "assistant" } : r.changedBy === "ai" ? { changed_by: "assistant" } : {}) };
+}
+const activityOut = x => ({ at: new Date(x.at).toISOString(), rule: noBidi(x.name), trigger: x.trigger, did: x.did, ...(x.to ? { to: noBidi(x.to) } : {}), id: x.id, from: noBidi(x.from), subject: noBidi(x.subject),
+  ...(x.why ? { why: x.why } : {}), ...(x.state ? { state: x.state } : {}), ...(x.undone ? { undone: true } : {}) });
+async function ruleOf(id) {
+  const x = await rulerun.get1(String(id ?? ""));
+  if (!x) throw new Error(`No rule "${String(id ?? "").slice(0, 40)}". list_rules gives the rules' ids.`);
+  return x;
+}
+const SENDS_OFF = "Saved switched off: a rule that forwards or replies is switched on only by the user, in the mail tab. Tell the user, so they can read it and switch it on.";
+// The rule language and the parts of a rule, told to an assistant (list_rules' syntax), from the
+// app's own tables of fields and actions.
+const SYNTAX = [
+  "Conditions (if, unless) are text in Baltazar Mail's rule language, which takes every search of the app's search language and more.",
+  "Terms side by side are ANDed; OR, AND and NOT (capitals) or a leading - and parentheses combine them. OR binds looser than terms side by side: a b OR c is (a b) OR c, so write a (b OR c) for a and either. A word or \"quoted phrase\" alone matches anywhere in the message (subject, names, addresses, text, file names).",
+  `Fields: ${Object.entries(rules.FIELDS).filter(([k, F]) => (F.kind === "address" || F.kind === "text") && k !== "any").map(([k, F]) => `${k === "header" ? "header.NAME" : k}: (${F.label})`).join(", ")}.`,
+  "Values of those fields: word (contains it), =word (is exactly), ^word (starts with), word$ (ends with), @domain.com (an address at that domain, address fields only), a * anywhere for any run of characters (* alone: the field is there), /pattern/i (a regular expression), {a b \"c d\"} (any of these; an item with @ in it is a whole address, @x.com a domain), \"quoted\" for spaces; a backslash takes the next character as it is.",
+  "Other terms: has:attachment, is:unread, is:read, is:starred, size:>2MB, size:<100KB, older:30d, newer:2h (h d w m y), after:YYYY-MM-DD, before:YYYY-MM-DD, sender:people (someone the user has written to), sender:others, sender:hidden, sender:pinned, sender:unknown (not in Contacts), me:only, me:to, me:cc, me:none (the user is not in To or Cc), folder:inbox (sent, drafts, archive, spam, trash) or folder:\"Full/Name\", list:* (from a mailing list), list:word (its List-Id).",
+  `Actions (then): {do:"move", to:"Folder"}, {do:"label", to:"Label"} (a label of the user's, only where the mail service has labels), {do:"archive"}, {do:"delete"} (to Trash), {do:"spam"}, {do:"read", value:true|false}, {do:"star", value:true|false}, {do:"forward", to:["a@b.com"], files:true}, {do:"reply", text:"...", once:4 (days between replies to one sender)}, {do:"notify"}.`,
+  "When: arrive:[\"Inbox\"] (the rule acts on new mail arriving in these folders, and a run given no folder looks there); arrive:[] makes a rule that acts only when it is run, on the folder or the messages it is run on.",
+  "Rules run top to bottom. The first rule that files a message (move, archive, delete, spam) decides where it goes; later rules may still mark, star, label, forward or reply. stop:true stops running the rules below on a message the rule matches.",
+].join("\n");
 
 const OPS = {
   // as the folder pane has them after its last check of the mailbox: no request is made
   folders: async () => visible().map(folderRow),
+
+  // ---------- rules: each change an entry of the undo history, which begins "AI:" ----------
+  rules: async () => { const states = await rulerun.states(); return { rules: (await rulerun.list()).map(x => ruleOut(x, states)), syntax: SYNTAX }; },
+  rule: async a => { const x = await ruleOf(a.id); return { ...ruleOut(x, await rulerun.states()), activity: (await rulerun.activity({ rule: x.rule.id, limit: 20 })).map(activityOut) }; },
+  // Only what is given changes. A rule that forwards or replies is always saved off, made or
+  // changed by an assistant, whatever on says: the user switches it on, having read it.
+  saveRule: async a => {
+    const was = given(a.id) ? (await ruleOf(a.id)).rule : null;
+    const raw = was ? structuredClone(was) : { name: "New rule", when: { arrive: [refIn("inbox")] }, then: [] };
+    if (given(a.name)) raw.name = String(a.name);
+    if (typeof a.on === "boolean") raw.on = a.on;
+    if (Array.isArray(a.when?.arrive)) raw.when = { ...raw.when, arrive: a.when.arrive.map(refIn) };
+    if (a.if !== undefined) raw.if = String(a.if ?? "").trim() || null;
+    if (a.unless !== undefined) raw.unless = String(a.unless ?? "").trim() || null;
+    if (Array.isArray(a.then)) raw.then = a.then.map(x => x && typeof x === "object" && (x.do === "move" || x.do === "label") && typeof x.to === "string" ? { ...x, to: refIn(x.to) } : x);
+    if (typeof a.stop === "boolean") raw.stop = a.stop;
+    raw.changedBy = "ai";
+    if (!was) raw.by = "ai";
+    const asked = raw.on !== false, made = rules.normalize(raw).rule, mails = rules.mailsOut(made);
+    if (mails) raw.on = false;
+    const { rule, problems, entry } = await rulerun.save(raw, { at: a.position == null ? null : whole(a.position, 0, 499, 0), label: `${was ? "change" : "make"} rule "${noBidi(made.name)}"` });
+    if (entry) mail.ruled(entry);
+    return { ...ruleOut({ rule, problems }, await rulerun.states()), ...(mails && asked ? { note: SENDS_OFF } : {}) };
+  },
+  deleteRule: async a => {
+    const x = await ruleOf(a.id), entry = await rulerun.remove(x.rule.id);
+    if (entry) mail.ruled(entry);
+    return { deleted: x.rule.id, name: noBidi(x.rule.name) };
+  },
+  // A saved rule's conditions, or those given in their place (if, unless), tried.
+  testRule: async a => {
+    const raw = given(a.id) ? structuredClone((await ruleOf(a.id)).rule) : { name: "Test", when: { arrive: [refIn("inbox")] }, if: null, unless: null, then: [{ do: "read" }] };
+    if (a.if !== undefined) raw.if = String(a.if ?? "").trim() || null;
+    if (a.unless !== undefined) raw.unless = String(a.unless ?? "").trim() || null;
+    const r = await rulerun.test(raw, { refs: given(a.folder) ? [refIn(a.folder)] : null, limit: whole(a.limit, 1, 500, 300) });
+    if (r.problems?.length) throw new Error(`The rule's conditions do not read: ${r.problems.map(p => p.text).join("; ")}.`);
+    return { checked: r.checked, ...(r.truncated ? { truncated: true } : {}), ...(r.stopped ? { stopped: "the user stopped it in the mail tab: what it found so far" } : {}), matched: r.matched.length, messages: rowsOut(r.matched.slice(0, 50)), more: r.matched.length > 50,
+      ...(r.skipped.length ? { not_checked: r.skipped.length, why: r.skipped[0].why } : {}) };
+  },
+  // An assistant's run makes the changes a rule makes, and leaves out what a rule would forward
+  // or answer: that is the rule's own, once the user has switched it on.
+  runRules: async a => {
+    const r = await rulerun.runNow({ ids: given(a.id) ? [(await ruleOf(a.id)).rule.id] : null, refs: given(a.folder) ? [refIn(a.folder)] : null, rows: given(a.ids) ? await rowsFor(a.ids) : null, trigger: "assistant", sending: false });
+    if (r.problem) throw new Error(r.problem);
+    if (r.entry) mail.ruled(r.entry);
+    const left = (r.records || []).filter(x => x.did === "forward" || x.did === "reply").length;
+    return { checked: r.checked || 0, matched: r.matched || 0, did: r.result || "nothing", ...(left ? { left_out: left, why: "an assistant's run of the rules does not forward or reply; the rules do once the user has switched them on" } : {}), ...(r.truncated ? { truncated: true } : {}) };
+  },
+  ruleActivity: async a => {
+    const { limit, offset } = paging(a);
+    const got = await rulerun.activity({ rule: given(a.id) ? (await ruleOf(a.id)).rule.id : null, limit: limit + 1, offset });
+    return { activity: got.slice(0, limit).map(activityOut), more: got.length > limit };
+  },
 
   // one more row is asked for than is given, which tells whether more exist
   messages: async a => {

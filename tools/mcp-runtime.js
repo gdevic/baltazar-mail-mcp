@@ -246,6 +246,42 @@ async function suite(provider) {
     expect(system.error && /of the user's own/.test(system.text), "a system folder is not renamed: " + system.text);
     h.mock.handler = null;
 
+    // ---------- rules: made, tested and run as the user's are, each an entry of the undo history ----------
+    {
+      const listed = await server.call("list_rules");
+      expect(!listed.error && Array.isArray(listed.value.rules) && !listed.value.rules.length && /rule language/.test(listed.value.syntax), "list_rules answers the rules and how they are written: " + listed.text.slice(0, 160));
+      const rule = await server.call("save_rule", { name: "From one", if: "from:s1@x.com", then: [{ do: "move", to: "Projects" }] });
+      expect(!rule.error && rule.value.on && rule.value.ready && rule.value.made_by === "assistant" && /^When new mail arrives in Inbox, if the sender has "s1@x\.com", move it to Projects\.$/.test(rule.value.sentence),
+        "save_rule makes a rule, and answers what it does in words: " + rule.text);
+      expect(/^Undo: AI: make rule "From one"/.test(await undoSays()), "the rule made is an entry of the undo history, marked AI: " + await undoSays());
+      await page.click("#rules-link");
+      await page.waitForSelector("#ru-rows .rrow");
+      expect(await page.locator("#ru-rows .rrow .ru-ai").count() === 1 && /Made by the assistant/.test(await page.locator("#rule .ru-by").textContent().catch(() => "")), "Rules marks the rule an assistant made, on its row and in its editor");
+      const movesBefore = gm ? 0 : yahooAsked("messages.move").length, labelledBefore = gm ? labels(unreadOne).join() : "";
+      const tried = await server.call("test_rule", { id: rule.value?.id, folder: "inbox" });
+      expect(!tried.error && tried.value.matched >= 1 && tried.value.messages.some(m => m.id === unreadOne) && (gm ? labels(unreadOne).join() === labelledBefore : yahooAsked("messages.move").length === movesBefore),
+        "test_rule lists what the rule would act on, and changes nothing: " + tried.text.slice(0, 200));
+      const ran = await server.call("run_rules", { id: rule.value?.id });
+      expect(!ran.error && ran.value.matched >= 1 && /^move (\d+ messages? )?to Projects$/.test(ran.value.did) && /^Undo: AI: rule "From one"/.test(await undoSays()) && (gm ? labels(unreadOne).includes(projects) : yahooAsked("messages.move").length > movesBefore),
+        "run_rules runs the rule as one entry of the undo history, marked AI: " + ran.text + " " + await undoSays());
+      await undo();
+      expect(await until(async () => !/^Undo: AI: rule/.test(await undoSays() || "")) && (gm ? !labels(unreadOne).includes(projects) : true), "Undo takes the run back");
+      const sentBeforeRules = gm ? sentCount() : h.calls.filter(c => c.name === "messages.saveAndSend").length;
+      const passOn = await server.call("save_rule", { name: "Pass on", on: true, if: "from:s1@x.com", then: [{ do: "forward", to: ["bo@y.example"] }] });
+      expect(!passOn.error && passOn.value.on === false && /switched on only by the user/.test(passOn.value.note || ""), "a rule an assistant makes that forwards is saved off, and the answer says why: " + passOn.text);
+      const passed = await server.call("run_rules", { id: passOn.value?.id });
+      const sentAfterRules = gm ? sentCount() : h.calls.filter(c => c.name === "messages.saveAndSend").length;
+      expect(!passed.error && passed.value.left_out >= 1 && sentAfterRules === sentBeforeRules, "a run an assistant asks for forwards nothing: " + passed.text);
+      const told = await server.call("rule_activity", { id: passOn.value?.id });
+      expect(!told.error && told.value.activity.length >= 1 && told.value.activity.every(x => x.did === "forward" && /without forwards and replies/.test(x.why || "") && x.trigger === "assistant"), "rule_activity says what was left out, and why: " + told.text.slice(0, 200));
+      const unmade = await server.call("delete_rule", { id: passOn.value?.id });
+      expect(!unmade.error && unmade.value.name === "Pass on" && /^Undo: AI: delete rule "Pass on"/.test(await undoSays()), "delete_rule deletes, as an entry of the undo history: " + unmade.text);
+      const strange = await server.call("save_rule", { id: rule.value?.id, if: "is:bogus" });
+      expect(!strange.error && !strange.value.ready && strange.value.problems.some(p => /is:bogus is not a condition/.test(p)), "conditions that do not read keep the rule from running, and say why: " + strange.text.slice(0, 200));
+      await page.click(`#folder-list .folder[data-id="${inboxId}"]`);
+      await until(async () => (await page.locator("#list-title").textContent()) === "Inbox");
+    }
+
     // ---------- drafts: written in the app's composer, saved, never sent ----------
     const composing = () => page.locator("#compose").isVisible();
     const pictures = () => (gm ? h.gmail.images : h.mock.images).length;

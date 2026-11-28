@@ -80,8 +80,13 @@ Never commit `dist/` or `out/`: a build made on your machine carries what your o
 | `mark_messages`, `move_messages` | Read or unread, starred or not; a move to any folder, Trash included |
 | `create_folder`, `rename_folder` | A new folder; another name for one of your own |
 | `draft_message` | A new message, reply, reply to all or forward, saved to Drafts and left open in the composer; text added to the message you are writing; what you selected in it corrected or rewritten; or a saved draft opened in the composer |
+| `list_rules`, `read_rule` | The mail rules in the order they run, each with what it does in a sentence and what keeps it from running, and how rules are written; one rule with what it did last |
+| `save_rule`, `delete_rule` | A rule made, changed or moved in the list; a rule deleted |
+| `test_rule` | The messages a rule, or conditions to try (in place of a rule's own, or alone), would act on in a folder, with nothing changed |
+| `run_rules` | A rule, or every rule that is on, run now over a folder, messages or each rule's own folders, without forwarding or replying |
+| `rule_activity` | What the rules did to each message, newest first |
 
-Every change shows in the mail tab at once and is an entry of its undo history, marked "AI:", which Undo takes back. Reading marks nothing as read.
+Every change shows in the mail tab at once and is an entry of its undo history, marked "AI:", which Undo takes back. Reading marks nothing as read. A rule an assistant made or changed carries a mark on its row in Rules and a line above it in its editor, so that you read it before you rely on it.
 
 A marker in the mail tab's header, before the account, always says that this copy has AI access and what its connection is doing: off, waiting, connected, or what stands in its way (another tab holds the connection, or the server has another code or another version). While an assistant's command is done it is filled, pulses and says what the assistant is doing ("AI is searching", "AI is writing a draft"), and it goes on saying so for a moment after. A click on it opens Settings scrolled to their end, where AI access is, with the focus on Copy, or on the switch while AI access is off. In a narrow window the marker gives up its words before the rest of the header loses its room.
 
@@ -99,7 +104,7 @@ An assistant can also open a draft saved in Drafts, as your click on it there op
 
 ## What it is built not to do
 
-- **Send.** No tool sends, and the page's side of the feature calls nothing that does. A draft waits for you.
+- **Send.** No tool sends, and the page's side of the feature calls nothing that does. A draft waits for you. An assistant can make a rule that forwards or replies, as you can in Rules, but such a rule is saved switched off, marked as the assistant's, and only you switch it on, in the mail tab, once you have read what it does; any change an assistant makes to it switches it off again. Once on, the rule sends by itself as mail comes, as a rule of yours does, within the limits Rules keeps (once for each message, ten an hour, never to mailing lists or automated senders for a reply). `run_rules` never forwards or replies: what a rule would have sent is left out, and Activity says so.
 - **Delete for good, or empty a folder.** A message moved to Trash is in Trash.
 - **Delete a folder.**
 - **Put away or change what you are writing.** A new message, reply or forward is refused while a message is open in the composer, and so is opening a saved draft; that holds also for a message you start while the assistant's is being prepared. An assistant can add to the message that is open (`draft_message` with the mode `continue`): its text goes into your own text as lines of its own, at your caret or after a line of yours that it names. It can change the text you have selected there (the mode `replace`), which is the one way your own words change: within your selection, quoted mail and signature included where you selected them, it may correct or rewrite as you asked, while that is the selection it read, and Undo puts back what stood there. Nothing else of the message changes: the rest of your words, the recipients and the subject stay as they are. With your caret inside a quoted original, the quote is split there, as your own Enter would split it. A saved draft changes in that way only: opened in the composer (the mode `open_draft`) and added to there.
@@ -111,7 +116,7 @@ These limits are in what the tools can do at all, and tests hold them. They are 
 The build always uses the app's repository as it is now, so its changes need no merging here. Two things can go out of step, and both are reported:
 
 - **A name the glue uses is gone.** Each glue file lists the app's names it uses (`uses:`); the build stops and names the missing ones.
-- **A function the glue follows has changed.** The glue's actions do what `doSetRead`, `doSetStarred`, `doMove`, `startCompose` and a few others do, for messages that need not be in the list. Each glue file lists them (`watches:`), and the build reports any whose text differs from what `glue/watched.json` records. Compare the function with the glue, run the checks, then `node tools/build.js --reviewed`.
+- **A function the glue follows has changed.** The glue's actions use the app's own (`setFlagRows`, `moveRows`, `startCompose` and a few others) for messages that need not be in the list, its rule glue wraps the app's check of a rule and its Rules rows (`normalize`, `rowHtml`, `cardHtml`), and it follows the runner's way of leaving forwards and replies out of an assistant's run (`runNow`, `apply`, `mailOut`). Each glue file lists them (`watches:`), and the build reports any whose text differs from what `glue/watched.json` records. Compare the function with the glue, run the checks, then `node tools/build.js --reviewed`.
 
 ## Versions and releases
 

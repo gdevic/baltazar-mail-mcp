@@ -1,16 +1,28 @@
 {
   "compose.js": {
-    "openNow": "6395ba880917c9dbbfadbcbdd4ce849f2a69514a2f10045d8df836b35a1081db",
+    "openNow": "377b9318d436f12c546afb854d7588fc821bcc70cca1f3a7135927e38bf8d4ae",
     "saveNow": "f037538a6e78bdf7daffbb5e1822fb5c6775fd377dab9b7e1c5fa11c5b3bcbd7"
   },
   "mail.js": {
-    "doSetRead": "d03a536665a8fee6cae4c244779ae4ecada9f966518ff010518b6fc05b59a9d2",
-    "doSetStarred": "cd08ceef9bea7430524717fb95895eeede2f2bbb74c93849e155e354a1c3b569",
-    "doMove": "e67f82e205c7e2267c48ba02f99ebf700adfda3b55a9448adce1ce84c6fabcd3",
+    "setFlagRows": "03000731e98795960a0a663252c9c9e5085fa2f34cae12ec2675895ef3103712",
+    "moveRows": "baaf7377ad0b724f00e54b9c974ad25767f7a28ec704e7b2c0b536614e278c6e",
+    "inTurn": "83481ae761e045052a322c4b8470a8a101c1583be04180665a53319a4bf6d8b5",
     "startCompose": "66fe1b21fdd5783526c7fa7c5ed324a324e997e36378d330b070ad4611305b5c",
     "editDraft": "61422431546d0977100c042f0e848aeac54ab80f0e7b7d5258a86c23c1180be3",
     "createFolderIn": "d9556a0488cc416abe61007793a9996e2c098732a8a1f235360060889d50a0d0",
     "renameFolderAsk": "04f9dbcb02207058bf00c08b881daec69de37b3c4d43cdda4d9ea478161322b3",
     "run": "95e0734de99e250677959b0accbbadab4d648db566f3b18a7fd1acc3116ea683"
+  },
+  "rulerun.js": {
+    "runNow": "84d6ca8d4ecb43cb1b215422ff34c12bb6fe4eda7c862b71cb3fb24c2e204f97",
+    "apply": "7ff34ce7258be2168fc11b2985e3bc310b3456e87d70046bc812180750c81273",
+    "mailOut": "7413eb36c0618e0307b0d05490b740890bd3e9c3ff17a7f4ac28fa5e650d51c1"
+  },
+  "rules.js": {
+    "normalize": "7fc85701f228a341f2166aa5042f15b973d743e1a4fdba3ce09fc066328f440d"
+  },
+  "ruleview.js": {
+    "rowHtml": "17b51ff2042e66e07a2d2af1c39777df5810ebd45fc324910923d65355af7956",
+    "cardHtml": "e143b68cfdbeba47e9683594dc770bfbfc57f0d3ef1e82684f118daab03aba67"
   }
 }

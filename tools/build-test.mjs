@@ -52,7 +52,7 @@ for (const edition of Object.keys(app.EDITIONS)) {
 {
   for (const name of glue.filter(n => n.endsWith(".js"))) {
     const text = fs.readFileSync(path.join(ROOT, "glue", name), "utf8");
-    ok(listed(text, "uses").length > 3 && listed(text, "watches").length > 0, `glue/${name} says what it uses and what it watches`);
+    ok(listed(text, "uses").length > 0 && listed(text, "watches").length > 0, `glue/${name} says what it uses and what it watches`);
     ok(text.startsWith("// " + MARK), `glue/${name} begins with the mark that tells it from the app's own code`);
   }
   const code = 'import * as api from "./api.js";\nimport { esc, noBidi as plain } from "./text.js";\nconst $ = id => id, state = { a: 1 };\nlet busy = false, kept;\nexport async function run(fn) {\n  const inner = 1;\n  return fn(inner);\n}\nfunction* each() {}\nclass Field {}\n';

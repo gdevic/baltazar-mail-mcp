@@ -39,7 +39,7 @@ const WIRE = 1;
 // What this server passes on to the page's side, as the number the page's side counts by (LEVEL
 // in ext/mcpwire.js). A tool call that needs more than the mail tab has is refused, and so is
 // one that would be relayed through a server that holds the port and passes on less.
-const LEVEL = 2;
+const LEVEL = 3;
 const PORT = Number(process.env.BALTAZAR_MAIL_PORT) || 18417;
 const HEX = /^[0-9a-f]{32}$/;
 const SELF = fileURLToPath(import.meta.url), NAME = "baltazar-mail";
@@ -411,7 +411,7 @@ const ADDS = { readOnlyHint: false, destructiveHint: false, idempotentHint: fals
 const IDS = { type: "array", items: { type: "string" }, minItems: 1, maxItems: 100, description: "The messages' ids, as list_messages or search_messages gave them." };
 const UNDO = "The change shows in the mail tab at once and is an entry of its undo history, where the user can take it back.";
 const WHO = what => ({ type: "array", items: { type: "string" }, description: `${what}: each an address, or a name and an address as in Ana Example <ana@example.com>.` });
-const ROW = "Each message has id, folder (a folder's id), from, to, subject, date, snippet (how its text begins), read, starred and attachments (how many).";
+const ROW = "Each message has id, folder (a folder's id), from, to, subject, date, snippet (how its text begins), read, starred and attachments (how many, as far as the message's row tells before it is read).";
 const LIMIT = { type: "integer", minimum: 1, maximum: 50, description: "How many messages at most (20)." };
 const OFFSET = { type: "integer", minimum: 0, description: "How many to pass over, for a further page (0)." };
 const ID = { type: "string", description: "The message's id, as list_messages or search_messages gave it." };
@@ -422,6 +422,15 @@ const FOLDER = "a folder's id or full name from list_folders, or inbox, drafts, 
 // whether a value does); say gives words of this server's own to put before a value, apart from
 // what is marked as mail; lift names a field of the value that is text to be given as it is,
 // after the rest.
+// The mail rules: what they are made of is told by the tab (list_rules' syntax), which builds it
+// from the app's own tables, so this server names no field of a condition; save_rule's schema
+// lists the app's actions.
+const RULE_ID = { type: "string", description: "The rule's id, as list_rules gave it." };
+const RULE_TEXT = what => ({ type: "string", description: `${what}, as text in the rule language that list_rules' syntax describes; empty for none.` });
+const RULE_FOLDERS = what => ({ type: "array", items: { type: "string" }, maxItems: 20, description: `${what}: each ${FOLDER}.` });
+const RULES_FIRST = "Read list_rules first: it gives the rules and the syntax they are written in.";
+const NO_SENDING = "A rule that forwards or replies is saved switched off, and only the user switches it on, in the mail tab; once on, it sends by itself as mail comes, while the tab is open.";
+const RULE_IS = "Each rule has id, name, on, ready (it can run), problems (what keeps it from running), sentence (what it does, in words: tell the user this), when (arrive: the folders whose new mail it acts on; none: it acts only when run), if and unless (its conditions and exceptions as rule text), then (its actions), stop, and when it last acted.";
 const WHICH_DRAFT = "Several drafts are saved, so none was opened. Ask the user which one they mean, telling the drafts apart by whom each is to, its subject, its date and what it says; then call again with that draft's id. Do not choose for the user.";
 const TOOLS = [
   { name: "list_accounts", annotations: READS,
@@ -498,6 +507,51 @@ const TOOLS = [
       account: ACCOUNT }, additionalProperties: false },
     run: (a, level) => ask(a.account, "draft", { mode: a.mode, id: a.id, to: a.to, cc: a.cc, bcc: a.bcc, subject: a.subject, body: a.body, html: a.html, open: a.open, after: a.after, edits: a.edits, selection: a.selection },
       { ms: ATTACH_MS, level }) },
+  { name: "list_rules", annotations: READS, level: () => 3, mail: true,
+    description: `The user's mail rules, in the order they run, and syntax: how rules are written, for save_rule and test_rule. Rules sort, mark, forward and answer mail by themselves as it arrives, while the mail tab is open, or when run. ${RULE_IS}`,
+    inputSchema: { type: "object", properties: { account: ACCOUNT }, additionalProperties: false },
+    run: (a, level) => ask(a.account, "rules", {}, { level }) },
+  { name: "read_rule", annotations: READS, level: () => 3, mail: true,
+    description: "One rule, as list_rules gives it, with what it did last: each action on a message, when, and the message's id, sender and subject.",
+    inputSchema: { type: "object", properties: { id: RULE_ID, account: ACCOUNT }, required: ["id"], additionalProperties: false },
+    run: (a, level) => ask(a.account, "rule", { id: a.id }, { level }) },
+  { name: "save_rule", annotations: ADDS, level: () => 3, mail: true,
+    description: `Makes a rule (no id) or changes one (id), in the mail tab's Rules: only the fields given change. ${RULES_FIRST} The answer is the rule as list_rules gives it: say its sentence to the user, and what its problems still ask for. ${NO_SENDING} ${UNDO}`,
+    inputSchema: { type: "object", properties: {
+      id: RULE_ID,
+      name: { type: "string", description: "What the rule is called." },
+      on: { type: "boolean", description: "Whether it runs by itself (true for a new rule)." },
+      when: { type: "object", description: "When it runs by itself: on new mail arriving in the folders of arrive; with none, only when run.", properties: {
+        arrive: RULE_FOLDERS("On new mail arriving in these folders") }, additionalProperties: false },
+      if: RULE_TEXT("Its conditions"), unless: RULE_TEXT("Its exceptions"),
+      then: { type: "array", maxItems: 20, description: "What it does, in order, each action as the syntax says.", items: { type: "object", properties: {
+        do: { type: "string", enum: ["move", "label", "archive", "delete", "spam", "read", "star", "forward", "reply", "notify"] },
+        to: { anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }], description: `For move and label: ${FOLDER}. For forward: the addresses.` },
+        value: { type: "boolean", description: "For read and star: true marks read or stars, false the opposite." },
+        text: { type: "string", description: "For reply: the reply's text." },
+        once: { type: "integer", minimum: 1, maximum: 365, description: "For reply: days between replies to one sender." },
+        files: { type: "boolean", description: "For forward: with the attachments (true)." } }, required: ["do"], additionalProperties: false } },
+      stop: { type: "boolean", description: "The rules after it leave a message it acted on alone." },
+      position: { type: "integer", minimum: 0, description: "Its place in the list, 0 the first. A rule keeps its place otherwise, and a new one goes last." },
+      account: ACCOUNT }, additionalProperties: false },
+    run: (a, level) => ask(a.account, "saveRule", { id: a.id, name: a.name, on: a.on, when: a.when, if: a.if, unless: a.unless, then: a.then, stop: a.stop, position: a.position }, { level }) },
+  { name: "delete_rule", annotations: CHANGES, level: () => 3,
+    description: `Deletes a rule. ${UNDO}`,
+    inputSchema: { type: "object", properties: { id: RULE_ID, account: ACCOUNT }, required: ["id"], additionalProperties: false },
+    run: (a, level) => ask(a.account, "deleteRule", { id: a.id }, { level }) },
+  { name: "test_rule", annotations: READS, level: () => 3, mail: true,
+    description: `The messages a rule would act on, changing nothing: a saved rule (id), with conditions to try in place of its own (if, unless) when they are given, or conditions alone, over a folder (the rule's own folders, or inbox, when none is given), the newest first. checked tells how many messages were looked at. ${ROW}`,
+    inputSchema: { type: "object", properties: { id: RULE_ID, if: RULE_TEXT("Conditions to try"), unless: RULE_TEXT("Exceptions to try"), folder: { type: "string", description: `Where to look: ${FOLDER}.` },
+      limit: { type: "integer", minimum: 1, maximum: 500, description: "How many of the newest messages to look at (300, or fewer where the mail service's requests cost quota)." }, account: ACCOUNT }, additionalProperties: false },
+    run: (a, level) => ask(a.account, "testRule", { id: a.id, if: a.if, unless: a.unless, folder: a.folder, limit: a.limit }, { level, ms: ATTACH_MS }) },
+  { name: "run_rules", annotations: CHANGES, level: () => 3,
+    description: `Runs rules now: one rule (id) or every rule that is on, over a folder (folder), over messages (ids), or over the folders each rule watches (a rule that watches none is run over a folder or messages). It never forwards or replies: rules do that once the user has switched them on, running by themselves or when the user runs them; the answer counts what was left out, and did says what was done. ${UNDO}`,
+    inputSchema: { type: "object", properties: { id: RULE_ID, folder: { type: "string", description: `Over this folder's newest mail: ${FOLDER}.` }, ids: IDS, account: ACCOUNT }, additionalProperties: false },
+    run: (a, level) => ask(a.account, "runRules", { id: a.id, folder: a.folder, ids: a.ids }, { level, ms: ATTACH_MS }) },
+  { name: "rule_activity", annotations: READS, level: () => 3, mail: true,
+    description: "What the rules did, newest first: when, which rule, how it came to run (arrive, manual, assistant), what it did (move, archive, delete, spam, read, unread, star, unstar, label, forward, reply, notify, skip), where to, the message's id, sender and subject, why when it did not go through, and undone when the user took it back. With id, one rule's.",
+    inputSchema: { type: "object", properties: { id: RULE_ID, limit: LIMIT, offset: OFFSET, account: ACCOUNT }, additionalProperties: false },
+    run: (a, level) => ask(a.account, "ruleActivity", { id: a.id, limit: a.limit, offset: a.offset }, { level }) },
 ];
 
 // JSON as an assistant reads it with ease: a list's rows one to a line.
