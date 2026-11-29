@@ -22,7 +22,7 @@ import { isOpen, close, parseAddrs } from "./compose.js";
 import * as contacts from "./contacts.js";
 import * as rules from "./rules.js";
 import * as rulerun from "./rulerun.js";
-import { noBidi, esc } from "./text.js";
+import { noBidi, esc, inertHtml } from "./text.js";
 import { copyText } from "./guide.js";
 
 const $ = id => document.getElementById(id);
@@ -221,7 +221,7 @@ const typeOf = a => [a.type, a.subtype].filter(Boolean).join("/").toLowerCase();
 // and the user never sees. What a style sheet hides is not known here.
 function shown(html) {
   const tpl = document.createElement("template");      // inert: nothing in it loads
-  tpl.innerHTML = html;
+  tpl.innerHTML = inertHtml(html);
   for (const el of tpl.content.querySelectorAll("style, [hidden], [style]")) {
     const s = el.style, zero = v => v !== "" && parseFloat(v) === 0;
     if (el.localName === "style" || el.hasAttribute("hidden") || s.display === "none" || s.visibility === "hidden" || s.visibility === "collapse" || zero(s.opacity) || zero(s.fontSize)
@@ -237,7 +237,7 @@ const WRITTEN = ["a", "b", "strong", "i", "em", "u", "s", "p", "div", "span", "b
 // goes to, gets the address it goes to for its words.
 function written(html) {
   const kept = document.createElement("template");      // inert: nothing in it loads
-  kept.innerHTML = globalThis.DOMPurify.sanitize(html, { ALLOWED_TAGS: WRITTEN, ALLOWED_ATTR: ["href", "colspan", "rowspan"], ADD_URI_SAFE_ATTR: ["colspan", "rowspan"],
+  kept.innerHTML = globalThis.DOMPurify.sanitize(inertHtml(html), { ALLOWED_TAGS: WRITTEN, ALLOWED_ATTR: ["href", "colspan", "rowspan"], ADD_URI_SAFE_ATTR: ["colspan", "rowspan"],
     ALLOWED_URI_REGEXP: /^(?:https?|mailto):/i, ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false });
   const bare = host => host.toLowerCase().replace(/^www\./, "");
   for (const a of kept.content.querySelectorAll("a[href]")) {
