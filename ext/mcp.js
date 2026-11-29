@@ -293,14 +293,12 @@ async function ruleOf(id) {
   return x;
 }
 const SENDS_OFF = "Saved switched off: a rule that forwards or replies is switched on only by the user, in the mail tab. Tell the user, so they can read it and switch it on.";
-// The rule language and the parts of a rule, told to an assistant (list_rules' syntax), from the
-// app's own tables of fields and actions.
+// The rule language and the parts of a rule, told to an assistant (list_rules' syntax): the
+// language as the app's help describes it (rules.GUIDE), and the parts of a rule.
 const SYNTAX = [
-  "Conditions (if, unless) are text in Baltazar Mail's rule language, which takes every search of the app's search language and more.",
-  "Terms side by side are ANDed; OR, AND and NOT (capitals) or a leading - and parentheses combine them. OR binds looser than terms side by side: a b OR c is (a b) OR c, so write a (b OR c) for a and either. A word or \"quoted phrase\" alone matches anywhere in the message (subject, names, addresses, text, file names).",
-  `Fields: ${Object.entries(rules.FIELDS).filter(([k, F]) => (F.kind === "address" || F.kind === "text") && k !== "any").map(([k, F]) => `${k === "header" ? "header.NAME" : k}: (${F.label})`).join(", ")}.`,
-  "Values of those fields: word (contains it), =word (is exactly), ^word (starts with), word$ (ends with), @domain.com (an address at that domain, address fields only), a * anywhere for any run of characters (* alone: the field is there), /pattern/i (a regular expression), {a b \"c d\"} (any of these; an item with @ in it is a whole address, @x.com a domain), \"quoted\" for spaces; a backslash takes the next character as it is.",
-  "Other terms: has:attachment, is:unread, is:read, is:starred, size:>2MB, size:<100KB, older:30d, newer:2h (h d w m y), after:YYYY-MM-DD, before:YYYY-MM-DD, sender:people (someone the user has written to), sender:others, sender:hidden, sender:pinned, sender:unknown (not in Contacts), me:only, me:to, me:cc, me:none (the user is not in To or Cc), folder:inbox (sent, drafts, archive, spam, trash) or folder:\"Full/Name\", list:* (from a mailing list), list:word (its List-Id).",
+  "Conditions (if, unless) are text in Baltazar Mail's rule language, which takes every search of the app's search language and more. It is read strictly: what does not read (a field not known, a parenthesis not closed, an operator joining nothing) is said, and the rule is not changed.",
+  ...rules.GUIDE.sections.map(s => `${s.title}: ${s.rows.map(r => `${r.write.join(", ")} (${r.means.replace(/`/g, "")})`).join("; ")}.`),
+  ...rules.GUIDE.notes.rules.map(n => n.replace(/`/g, "")),
   `Actions (then): {do:"move", to:"Folder"}, {do:"label", to:"Label"} (a label of the user's, only where the mail service has labels), {do:"archive"}, {do:"delete"} (to Trash), {do:"spam"}, {do:"read", value:true|false}, {do:"star", value:true|false}, {do:"forward", to:["a@b.com"], files:true}, {do:"reply", text:"...", once:4 (days between replies to one sender)}, {do:"notify"}.`,
   "When: arrive:[\"Inbox\"] (the rule acts on new mail arriving in these folders, and a run given no folder looks there); arrive:[] makes a rule that acts only when it is run, on the folder or the messages it is run on.",
   "Rules run top to bottom. The first rule that files a message (move, archive, delete, spam) decides where it goes; later rules may still mark, star, label, forward or reply. stop:true stops running the rules below on a message the rule matches.",

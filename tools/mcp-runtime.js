@@ -251,7 +251,7 @@ async function suite(provider) {
       const listed = await server.call("list_rules");
       expect(!listed.error && Array.isArray(listed.value.rules) && !listed.value.rules.length && /rule language/.test(listed.value.syntax), "list_rules answers the rules and how they are written: " + listed.text.slice(0, 160));
       const rule = await server.call("save_rule", { name: "From one", if: "from:s1@x.com", then: [{ do: "move", to: "Projects" }] });
-      expect(!rule.error && rule.value.on && rule.value.ready && rule.value.made_by === "assistant" && /^When new mail arrives in Inbox, if the sender has "s1@x\.com", move it to Projects\.$/.test(rule.value.sentence),
+      expect(!rule.error && rule.value.on && rule.value.ready && rule.value.made_by === "assistant" && /^When new mail arrives in Inbox, if it is from s1@x\.com, move it to Projects\.$/.test(rule.value.sentence),
         "save_rule makes a rule, and answers what it does in words: " + rule.text);
       expect(/^Undo: AI: make rule "From one"/.test(await undoSays()), "the rule made is an entry of the undo history, marked AI: " + await undoSays());
       await page.click("#rules-link");
