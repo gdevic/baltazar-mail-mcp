@@ -430,7 +430,7 @@ const RULE_TEXT = what => ({ type: "string", description: `${what}, as text in t
 const RULE_FOLDERS = what => ({ type: "array", items: { type: "string" }, maxItems: 20, description: `${what}: each ${FOLDER}.` });
 const RULES_FIRST = "Read list_rules first: it gives the rules and the syntax they are written in.";
 const NO_SENDING = "A rule that forwards or replies is saved switched off, and only the user switches it on, in the mail tab; once on, it sends by itself as mail comes, while the tab is open.";
-const RULE_IS = "Each rule has id, name, on, ready (it can run), problems (what keeps it from running), sentence (what it does, in words: tell the user this), when (arrive: the folders whose new mail it acts on; none: it acts only when run), if and unless (its conditions and exceptions as rule text), then (its actions), stop, and when it last acted.";
+const RULE_IS = "Each rule has id, name, on, ready (it can run), problems (what keeps it from running), sentence (what it does, in words: tell the user this), when (arrive: its folders, whose new mail it acts on by itself unless manual is true: then only when run, as one with no folder), if and unless (its conditions and exceptions as rule text), then (its actions), stop, and when it last acted.";
 const WHICH_DRAFT = "Several drafts are saved, so none was opened. Ask the user which one they mean, telling the drafts apart by whom each is to, its subject, its date and what it says; then call again with that draft's id. Do not choose for the user.";
 const TOOLS = [
   { name: "list_accounts", annotations: READS,
@@ -521,14 +521,15 @@ const TOOLS = [
       id: RULE_ID,
       name: { type: "string", description: "What the rule is called." },
       on: { type: "boolean", description: "Whether it runs by itself (true for a new rule)." },
-      when: { type: "object", description: "When it runs by itself: on new mail arriving in the folders of arrive; with none, only when run.", properties: {
-        arrive: RULE_FOLDERS("On new mail arriving in these folders") }, additionalProperties: false },
+      when: { type: "object", description: "Its folders, and whether it acts on their new mail by itself (manual false or absent) or only when run (manual true; always, with no folder).", properties: {
+        arrive: RULE_FOLDERS("Its folders: on their new mail it acts by itself, and a run given no folder looks there"),
+        manual: { type: "boolean", description: "true: it acts only when run, not on new mail; false: it acts on the new mail of its folders too." } }, additionalProperties: false },
       if: RULE_TEXT("Its conditions"), unless: RULE_TEXT("Its exceptions"),
       then: { type: "array", maxItems: 20, description: "What it does, in order, each action as the syntax says.", items: { type: "object", properties: {
         do: { type: "string", enum: ["move", "label", "archive", "delete", "spam", "read", "star", "forward", "reply", "notify"] },
         to: { anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }], description: `For move and label: ${FOLDER}. For forward: the addresses.` },
         value: { type: "boolean", description: "For read and star: true marks read or stars, false the opposite." },
-        text: { type: "string", description: "For reply: the reply's text." },
+        text: { type: "string", description: "For reply: the reply's text. For forward: a note above the forwarded message (optional)." },
         once: { type: "integer", minimum: 1, maximum: 365, description: "For reply: days between replies to one sender." },
         files: { type: "boolean", description: "For forward: with the attachments (true)." } }, required: ["do"], additionalProperties: false } },
       stop: { type: "boolean", description: "The rules after it leave a message it acted on alone." },

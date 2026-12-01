@@ -281,7 +281,7 @@ const refIn = name => { const f = folderOf(name); return { id: String(f.id), pat
 function ruleOut({ rule: r, problems }, states = {}) {
   const s = states[r.id];
   return { id: r.id, name: noBidi(r.name), on: r.on, ready: !problems.length, problems: problems.map(p => p.text), sentence: rules.sentence(r, { name: refName }),
-    when: { arrive: r.when.arrive.map(refName) },
+    when: { arrive: r.when.arrive.map(refName), ...(r.when.manual ? { manual: true } : {}) },
     if: rules.printText(r.if), unless: rules.printText(r.unless), then: r.then.map(a => a.to && !Array.isArray(a.to) ? { ...a, to: refName(a.to) } : a), stop: r.stop,
     ...(s?.ran ? { last_acted: new Date(s.ran).toISOString(), last_did: s.result || "" } : {}), ...(r.by === "ai" ? { made_by: "assistant" } : r.changedBy === "ai" ? { changed_by: "assistant" } : {}) };
 }
@@ -299,9 +299,9 @@ const SYNTAX = [
   "Conditions (if, unless) are text in Baltazar Mail's rule language, which takes every search of the app's search language and more. It is read strictly: what does not read (a field not known, a parenthesis not closed, an operator joining nothing) is said, and the rule is not changed.",
   ...rules.GUIDE.sections.map(s => `${s.title}: ${s.rows.map(r => `${r.write.join(", ")} (${r.means.replace(/`/g, "")})`).join("; ")}.`),
   ...rules.GUIDE.notes.rules.map(n => n.replace(/`/g, "")),
-  `Actions (then): {do:"move", to:"Folder"}, {do:"label", to:"Label"} (a label of the user's, only where the mail service has labels), {do:"archive"}, {do:"delete"} (to Trash), {do:"spam"}, {do:"read", value:true|false}, {do:"star", value:true|false}, {do:"forward", to:["a@b.com"], files:true}, {do:"reply", text:"...", once:4 (days between replies to one sender)}, {do:"notify"}.`,
-  "When: arrive:[\"Inbox\"] (the rule acts on new mail arriving in these folders, and a run given no folder looks there); arrive:[] makes a rule that acts only when it is run, on the folder or the messages it is run on.",
-  "Rules run top to bottom. The first rule that files a message (move, archive, delete, spam) decides where it goes; later rules may still mark, star, label, forward or reply. stop:true stops running the rules below on a message the rule matches.",
+  `Actions (then): {do:"move", to:"Folder"}, {do:"label", to:"Label"} (a label of the user's, only where the mail service has labels), {do:"archive"}, {do:"delete"} (to Trash), {do:"spam"}, {do:"read", value:true|false}, {do:"star", value:true|false}, {do:"forward", to:["a@b.com"], files:true, text:"..." (a note above the forwarded message; leave it out for none)}, {do:"reply", text:"...", once:4 (days between replies to one sender)}, {do:"notify"}.`,
+  "When: arrive:[\"Inbox\"] names the rule's folders: it acts on their new mail by itself, and a run given no folder looks there. manual:true makes it act only when it is run, on its folders or on the folder or messages it is run on; a rule with arrive:[] is always manual.",
+  "Rules run top to bottom, and the higher rule wins: the first rule that files a message (move, archive, delete, spam) decides where it goes, and the first that marks it read or unread, or stars or unstars it, decides that; later rules may still label, forward or reply. stop:true stops running the rules below on a message the rule matches.",
 ].join("\n");
 
 const OPS = {
@@ -319,6 +319,7 @@ const OPS = {
     if (given(a.name)) raw.name = String(a.name);
     if (typeof a.on === "boolean") raw.on = a.on;
     if (Array.isArray(a.when?.arrive)) raw.when = { ...raw.when, arrive: a.when.arrive.map(refIn) };
+    if (typeof a.when?.manual === "boolean") raw.when = { ...raw.when, manual: a.when.manual };
     if (a.if !== undefined) raw.if = String(a.if ?? "").trim() || null;
     if (a.unless !== undefined) raw.unless = String(a.unless ?? "").trim() || null;
     if (Array.isArray(a.then)) raw.then = a.then.map(x => x && typeof x === "object" && (x.do === "move" || x.do === "label") && typeof x.to === "string" ? { ...x, to: refIn(x.to) } : x);
