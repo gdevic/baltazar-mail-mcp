@@ -293,6 +293,8 @@ async function ruleOf(id) {
   return x;
 }
 const SENDS_OFF = "Saved switched off: a rule that forwards or replies is switched on only by the user, in the mail tab. Tell the user, so they can read it and switch it on.";
+const STUCK_OFF = "Saved switched off: only a rule that can run is on. Fix what its problems say, then save it again with on true.";
+const CHANGED_OFF = "Changing what it does switched it off, as a change in the mail tab does. Tell the user what it does now (its sentence); save it again with on true once it says what they want, or let them switch it on.";
 // The rule language and the parts of a rule, told to an assistant (list_rules' syntax): the
 // language as the app's help describes it (rules.GUIDE), and the parts of a rule.
 const SYNTAX = [
@@ -311,11 +313,14 @@ const OPS = {
   // ---------- rules: each change an entry of the undo history, which begins "AI:" ----------
   rules: async () => { const states = await rulerun.states(); return { rules: (await rulerun.list()).map(x => ruleOut(x, states)), syntax: SYNTAX }; },
   rule: async a => { const x = await ruleOf(a.id); return { ...ruleOut(x, await rulerun.states()), activity: (await rulerun.activity({ rule: x.rule.id, limit: 20 })).map(activityOut) }; },
-  // Only what is given changes. A rule that forwards or replies is always saved off, made or
-  // changed by an assistant, whatever on says: the user switches it on, having read it.
+  // Only what is given changes. As in the mail tab, a rule is off until it is switched on, and a
+  // change to what a rule that is on does switches it off; an assistant switches it on with on
+  // true, in the same call or a later one, having read it, and only a rule that can run is on. A
+  // rule that forwards or replies is always saved off, made or changed by an assistant, whatever
+  // on says: the user switches it on, having read it.
   saveRule: async a => {
     const was = given(a.id) ? (await ruleOf(a.id)).rule : null;
-    const raw = was ? structuredClone(was) : { name: "New rule", when: { arrive: [refIn("inbox")] }, then: [] };
+    const raw = was ? structuredClone(was) : { name: "New rule", on: false, when: { arrive: [refIn("inbox")] }, then: [] };
     if (given(a.name)) raw.name = String(a.name);
     if (typeof a.on === "boolean") raw.on = a.on;
     if (Array.isArray(a.when?.arrive)) raw.when = { ...raw.when, arrive: a.when.arrive.map(refIn) };
@@ -326,11 +331,13 @@ const OPS = {
     if (typeof a.stop === "boolean") raw.stop = a.stop;
     raw.changedBy = "ai";
     if (!was) raw.by = "ai";
-    const asked = raw.on !== false, made = rules.normalize(raw).rule, mails = rules.mailsOut(made);
-    if (mails) raw.on = false;
+    const asked = a.on === true, made = rulerun.check(raw).rule, mails = rules.mailsOut(made);
+    const changed = !!was?.on && typeof a.on !== "boolean" && rules.does(made) !== rules.does(was);
+    if (mails || changed) raw.on = false;
     const { rule, problems, entry } = await rulerun.save(raw, { at: a.position == null ? null : whole(a.position, 0, 499, 0), label: `${was ? "change" : "make"} rule "${noBidi(made.name)}"` });
     if (entry) mail.ruled(entry);
-    return { ...ruleOut({ rule, problems }, await rulerun.states()), ...(mails && asked ? { note: SENDS_OFF } : {}) };
+    const note = mails && (asked || changed) ? SENDS_OFF : asked && problems.length ? STUCK_OFF : changed ? CHANGED_OFF : "";
+    return { ...ruleOut({ rule, problems }, await rulerun.states()), ...(note ? { note } : {}) };
   },
   deleteRule: async a => {
     const x = await ruleOf(a.id), entry = await rulerun.remove(x.rule.id);
@@ -339,11 +346,12 @@ const OPS = {
   },
   // A saved rule's conditions, or those given in their place (if, unless), tried.
   testRule: async a => {
-    const raw = given(a.id) ? structuredClone((await ruleOf(a.id)).rule) : { name: "Test", when: { arrive: [refIn("inbox")] }, if: null, unless: null, then: [{ do: "read" }] };
+    if (!given(a.id) && !String(a.if ?? "").trim()) throw new Error("Give id, a saved rule, or if: the conditions to try. A rule needs a condition; for every message, try one they all meet, such as larger:0.");
+    const raw = given(a.id) ? structuredClone((await ruleOf(a.id)).rule) : { name: "Test", when: { arrive: [refIn("inbox")] }, unless: null, then: [{ do: "read" }] };
     if (a.if !== undefined) raw.if = String(a.if ?? "").trim() || null;
     if (a.unless !== undefined) raw.unless = String(a.unless ?? "").trim() || null;
     const r = await rulerun.test(raw, { refs: given(a.folder) ? [refIn(a.folder)] : null, limit: whole(a.limit, 1, 500, 300) });
-    if (r.problems?.length) throw new Error(`The rule's conditions do not read: ${r.problems.map(p => p.text).join("; ")}.`);
+    if (r.problems?.length) throw new Error(`The conditions cannot be tried: ${r.problems.map(p => p.text).join("; ")}.`);
     return { checked: r.checked, ...(r.truncated ? { truncated: true } : {}), ...(r.stopped ? { stopped: "the user stopped it in the mail tab: what it found so far" } : {}), matched: r.matched.length, messages: rowsOut(r.matched.slice(0, 50)), more: r.matched.length > 50,
       ...(r.skipped.length ? { not_checked: r.skipped.length, why: r.skipped[0].why } : {}) };
   },

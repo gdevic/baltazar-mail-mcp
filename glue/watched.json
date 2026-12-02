@@ -1,7 +1,7 @@
 {
   "compose.js": {
     "openNow": "377b9318d436f12c546afb854d7588fc821bcc70cca1f3a7135927e38bf8d4ae",
-    "saveNow": "f037538a6e78bdf7daffbb5e1822fb5c6775fd377dab9b7e1c5fa11c5b3bcbd7"
+    "saveNow": "5b184e46d2b3e9c3ae42bb26a99196413c95ceb075d4bafff66bc5142ea8b5c2"
   },
   "mail.js": {
     "setFlagRows": "03000731e98795960a0a663252c9c9e5085fa2f34cae12ec2675895ef3103712",
@@ -19,10 +19,10 @@
     "mailOut": "7413eb36c0618e0307b0d05490b740890bd3e9c3ff17a7f4ac28fa5e650d51c1"
   },
   "rules.js": {
-    "normalize": "152e075431659427e70e5a27ed78cb78d5158b7de15709bea6d48334b4234734"
+    "normalize": "afe259966e5d3743db65ac397a4c88d15d6afb20783d34af93ae36505b520eda"
   },
   "ruleview.js": {
-    "rowHtml": "17b51ff2042e66e07a2d2af1c39777df5810ebd45fc324910923d65355af7956",
-    "cardHtml": "82c1ba90ab9541b762ced83e705d1c8749eaef694787a2fec765db44aadc9a45"
+    "rowHtml": "83469ab4ee967a9d2c11f1bc1a71d6c8101c5c93e1f4f3dc5ba7233d44da6a40",
+    "cardHtml": "580790b35bf6e784d0ecfd6cd5dbf7d6961517cf8fd3ba239cd382b70a18e36d"
   }
 }

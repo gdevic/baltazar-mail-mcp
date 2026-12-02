@@ -426,7 +426,8 @@ const FOLDER = "a folder's id or full name from list_folders, or inbox, drafts, 
 // from the app's own tables, so this server names no field of a condition; save_rule's schema
 // lists the app's actions.
 const RULE_ID = { type: "string", description: "The rule's id, as list_rules gave it." };
-const RULE_TEXT = what => ({ type: "string", description: `${what}, as text in the rule language that list_rules' syntax describes; empty for none.` });
+const RULE_TEXT = (what, none = "; empty for none") => ({ type: "string", description: `${what}, as text in the rule language that list_rules' syntax describes${none}.` });
+const NEEDS_IF = "; a rule needs one at least (for every message, one they all meet, such as larger:0)";
 const RULE_FOLDERS = what => ({ type: "array", items: { type: "string" }, maxItems: 20, description: `${what}: each ${FOLDER}.` });
 const RULES_FIRST = "Read list_rules first: it gives the rules and the syntax they are written in.";
 const NO_SENDING = "A rule that forwards or replies is saved switched off, and only the user switches it on, in the mail tab; once on, it sends by itself as mail comes, while the tab is open.";
@@ -520,11 +521,11 @@ const TOOLS = [
     inputSchema: { type: "object", properties: {
       id: RULE_ID,
       name: { type: "string", description: "What the rule is called." },
-      on: { type: "boolean", description: "Whether it runs by itself (true for a new rule)." },
+      on: { type: "boolean", description: "true switches it on, false off. A rule is off until switched on: a new one unless this is true, and one whose conditions, folders or actions change, as in the mail tab, unless this is true in the same call. Switch a rule on once it says what the user wants; only a rule that can run (ready) is on." },
       when: { type: "object", description: "Its folders, and whether it acts on their new mail by itself (manual false or absent) or only when run (manual true; always, with no folder).", properties: {
         arrive: RULE_FOLDERS("Its folders: on their new mail it acts by itself, and a run given no folder looks there"),
         manual: { type: "boolean", description: "true: it acts only when run, not on new mail; false: it acts on the new mail of its folders too." } }, additionalProperties: false },
-      if: RULE_TEXT("Its conditions"), unless: RULE_TEXT("Its exceptions"),
+      if: RULE_TEXT("Its conditions", NEEDS_IF), unless: RULE_TEXT("Its exceptions"),
       then: { type: "array", maxItems: 20, description: "What it does, in order, each action as the syntax says.", items: { type: "object", properties: {
         do: { type: "string", enum: ["move", "label", "archive", "delete", "spam", "read", "star", "forward", "reply", "notify"] },
         to: { anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }], description: `For move and label: ${FOLDER}. For forward: the addresses.` },
@@ -542,7 +543,7 @@ const TOOLS = [
     run: (a, level) => ask(a.account, "deleteRule", { id: a.id }, { level }) },
   { name: "test_rule", annotations: READS, level: () => 3, mail: true,
     description: `The messages a rule would act on, changing nothing: a saved rule (id), with conditions to try in place of its own (if, unless) when they are given, or conditions alone, over a folder (the rule's own folders, or inbox, when none is given), the newest first. checked tells how many messages were looked at. ${ROW}`,
-    inputSchema: { type: "object", properties: { id: RULE_ID, if: RULE_TEXT("Conditions to try"), unless: RULE_TEXT("Exceptions to try"), folder: { type: "string", description: `Where to look: ${FOLDER}.` },
+    inputSchema: { type: "object", properties: { id: RULE_ID, if: RULE_TEXT("Conditions to try", NEEDS_IF), unless: RULE_TEXT("Exceptions to try"), folder: { type: "string", description: `Where to look: ${FOLDER}.` },
       limit: { type: "integer", minimum: 1, maximum: 500, description: "How many of the newest messages to look at (300, or fewer where the mail service's requests cost quota)." }, account: ACCOUNT }, additionalProperties: false },
     run: (a, level) => ask(a.account, "testRule", { id: a.id, if: a.if, unless: a.unless, folder: a.folder, limit: a.limit }, { level, ms: ATTACH_MS }) },
   { name: "run_rules", annotations: CHANGES, level: () => 3,

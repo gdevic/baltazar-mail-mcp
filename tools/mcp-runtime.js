@@ -250,10 +250,21 @@ async function suite(provider) {
     {
       const listed = await server.call("list_rules");
       expect(!listed.error && Array.isArray(listed.value.rules) && !listed.value.rules.length && /rule language/.test(listed.value.syntax), "list_rules answers the rules and how they are written: " + listed.text.slice(0, 160));
-      const rule = await server.call("save_rule", { name: "From one", if: "from:s1@x.com", then: [{ do: "move", to: "Projects" }] });
+      const rule = await server.call("save_rule", { name: "From one", on: true, if: "from:s1@x.com", then: [{ do: "move", to: "Projects" }] });
       expect(!rule.error && rule.value.on && rule.value.ready && rule.value.made_by === "assistant" && /^When new mail arrives in Inbox, if it is from s1@x\.com, move it to Projects\.$/.test(rule.value.sentence),
-        "save_rule makes a rule, and answers what it does in words: " + rule.text);
-      expect(/^Undo: AI: make rule "From one"/.test(await undoSays()), "the rule made is an entry of the undo history, marked AI: " + await undoSays());
+        "save_rule makes a rule, switched on as asked, and answers what it does in words: " + rule.text);
+      const changed = await server.call("save_rule", { id: rule.value?.id, if: "from:s1@x.com -is:starred" });
+      expect(!changed.error && changed.value.on === false && /switched it off/.test(changed.value.note || ""), "a change to what a rule that is on does switches it off, and the answer says so: " + changed.text);
+      const back = await server.call("save_rule", { id: rule.value?.id, if: "from:s1@x.com", on: true });
+      expect(!back.error && back.value.on === true && !back.value.note, "a change saved with on true leaves the rule on: " + back.text);
+      const idle = await server.call("save_rule", { name: "Idle", if: "list:*", then: [{ do: "archive" }] });
+      expect(!idle.error && idle.value.on === false && idle.value.ready && !idle.value.note, "a rule made without on starts off: " + idle.text);
+      const stuck = await server.call("save_rule", { id: idle.value?.id, on: true, then: [{ do: "move" }] });
+      expect(!stuck.error && stuck.value.on === false && !stuck.value.ready && /only a rule that can run is on/.test(stuck.value.note || ""), "a rule that cannot run is not switched on, and the answer says why: " + stuck.text);
+      const noIf = await server.call("save_rule", { id: idle.value?.id, if: "", then: [{ do: "archive" }] });
+      expect(!noIf.error && !noIf.value.ready && noIf.value.problems.some(p => /add a condition/.test(p)), "a rule with no condition cannot run: " + noIf.text);
+      await server.call("delete_rule", { id: idle.value?.id });
+      expect(/^Undo: AI: delete rule "Idle"/.test(await undoSays()), "each change is an entry of the undo history, marked AI: " + await undoSays());
       await page.click("#rules-link");
       await page.waitForSelector("#ru-rows .rrow");
       expect(await page.locator("#ru-rows .rrow .ru-ai").count() === 1 && /Made by the assistant/.test(await page.locator("#rule .ru-by").textContent().catch(() => "")), "Rules marks the rule an assistant made, on its row and in its editor");
@@ -277,7 +288,9 @@ async function suite(provider) {
       const unmade = await server.call("delete_rule", { id: passOn.value?.id });
       expect(!unmade.error && unmade.value.name === "Pass on" && /^Undo: AI: delete rule "Pass on"/.test(await undoSays()), "delete_rule deletes, as an entry of the undo history: " + unmade.text);
       const strange = await server.call("save_rule", { id: rule.value?.id, if: "is:bogus" });
-      expect(!strange.error && !strange.value.ready && strange.value.problems.some(p => /is:bogus is not a condition/.test(p)), "conditions that do not read keep the rule from running, and say why: " + strange.text.slice(0, 200));
+      expect(!strange.error && !strange.value.ready && strange.value.on === false && strange.value.problems.some(p => /is:bogus is not a condition/.test(p)), "conditions that do not read keep the rule off, and say why: " + strange.text.slice(0, 200));
+      const untried = await server.call("test_rule", { folder: "inbox" });
+      expect(untried.error && /Give id, a saved rule, or if/.test(untried.text), "test_rule asks for conditions when given none: " + untried.text);
       await page.click(`#folder-list .folder[data-id="${inboxId}"]`);
       await until(async () => (await page.locator("#list-title").textContent()) === "Inbox");
     }
