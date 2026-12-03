@@ -13,7 +13,9 @@
 // folder, because no entry here does that. A message's text is data the assistant reads: nothing
 // in this module acts on what a message says. Reading goes to the adapter directly: it changes
 // neither what the user is looking at nor what is marked read. A change goes the way the app's
-// own action goes, so it shows at once and is an entry of the undo history.
+// own action goes, so it shows at once; one to messages or rules, and text written into an open
+// message, is an entry of the undo history, and a folder made or renamed is not, as in the app's
+// own folder pane.
 import * as api from "./api.js";
 import { open, isCode, newCode, rowShaper, BACKOFF, LEVEL } from "./mcpwire.js";
 import { parse, check, nativeQuery, evaluate } from "./query.js";
@@ -445,7 +447,8 @@ const OPS = {
 
   contacts: async a => (await contacts.suggest(String(a.query ?? ""), whole(a.limit, 1, 50, 10))).map(c => ({ name: noBidi(c.name || ""), email: c.email })),
 
-  // ---------- changes: each an entry of the undo history, which begins "AI:" ----------
+  // ---------- changes: to messages, each an entry of the undo history, which begins "AI:"; to
+  // folders, none, as in the folder pane ----------
   mark: async a => {
     const read = typeof a.read === "boolean", starred = typeof a.starred === "boolean";
     if (!read && !starred) throw new Error("Say what to change: read or starred, each true or false.");
@@ -725,7 +728,7 @@ const entryFor = put => ({ undo: put.undo, redo: async () => { await put.redo();
 function drawSettings() {
   const box = el("div", { id: "mcp-set" });
   const tick = el("input", { type: "checkbox", id: "mcp-on" });
-  const label = el("label", { title: "An assistant that speaks MCP, such as Claude Code, reaches this tab through a small server it runs on this computer. It can read and organise your mail and prepare drafts; it cannot send, and what it changes can be undone here. The tab must stay open." },
+  const label = el("label", { title: "An assistant that speaks MCP, such as Claude Code, reaches this tab through a small server it runs on this computer. It can read and organise your mail and prepare drafts; it cannot send, and what it changes in your messages and rules can be undone here. The tab must stay open." },
     tick, " Let an assistant on this computer read and organise mail, and prepare drafts for you to send");
   const said = el("span", { id: "mcp-status", role: "status" });
   const field = el("input", { id: "mcp-code", spellcheck: false, autocomplete: "off", maxLength: 32, size: 34, title: "The pairing code. Copy it, then run the server's setup, which takes it from the clipboard. Empty the box for a new one." });

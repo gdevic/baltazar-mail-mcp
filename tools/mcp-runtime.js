@@ -7,13 +7,13 @@
 // doing. Reading (lists, a search, a message, its conversation, an attachment) leaves the list
 // and the reader as they are and marks nothing read, and gives an assistant no text that a
 // message hides from its reader. A change (read, starred, a move, a folder) is made as the app's
-// own action makes it: it shows at once, is an entry of the undo history marked "AI:", and Undo
-// takes it back. A draft is written in the app's composer and saved, and where it stays open what
-// the assistant wrote is shown as if typed, with all of it in the message from the start. The
-// message the user is writing can be read as it stands and added to, in the user's own text and
-// nowhere else, which Undo takes back too; a saved draft is opened as the user's click opens it,
-// and with several the user is to be asked which. Nothing is ever sent, and nothing deleted for
-// good.
+// own action makes it and shows at once; one to messages is an entry of the undo history marked
+// "AI:", which Undo takes back, and a folder made or renamed has none, as in the folder pane. A
+// draft is written in the app's composer and saved, and where it stays open what the assistant
+// wrote is shown as if typed, with all of it in the message from the start. The message the user
+// is writing can be read as it stands and added to, in the user's own text and nowhere else, which
+// Undo takes back too; a saved draft is opened as the user's click opens it, and with several the
+// user is to be asked which. Nothing is ever sent, and nothing deleted for good.
 // node tools/mcp-runtime.js [yahoo|gmail]
 const fs = require("fs");
 const os = require("os");

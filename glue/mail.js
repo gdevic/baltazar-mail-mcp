@@ -5,8 +5,9 @@
 // message, the opening of the composer, of a saved draft and of Settings, and the changes an
 // assistant may make. Each change is made as the app's own action makes it (the undo history's
 // entry, the folder counts, the list, the address book), for messages that need not be in the
-// list; its entry in the undo history begins with "AI:". No function here sends a message,
-// deletes one for good or empties a folder.
+// list; its entry in the undo history begins with "AI:". A folder made or renamed has no entry,
+// as in the folder pane. No function here sends a message, deletes one for good or empties a
+// folder.
 // uses: $ api compose state run status plural pushUndo setFlagRows moveRows current inTurn folderType folderName folderByType subfolders isHidden managed acctOf leafName parentPath checkFolderName renamePaths loadFolders renderFolders saveSettings loadList cleanHtml inlineImages hideReaderForCompose openSettings imagesLeft hist history showUndo undoOrRedo
 // watches: setFlagRows moveRows inTurn startCompose editDraft createFolderIn renameFolderAsk run
 {
