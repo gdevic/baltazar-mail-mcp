@@ -3,21 +3,22 @@
 // spoken to as an assistant speaks to it. Nothing is asked of this computer until AI access is
 // switched on in Settings; switched on, the tab pairs with the server by the code Settings shows
 // and answers the assistant's tools. A marker in the header says all along that this copy has AI
-// access, what its connection is doing and, while a command is done, what the assistant is
-// doing. Reading (lists, a search, a message, its conversation, an attachment) leaves the list
-// and the reader as they are and marks nothing read, and gives an assistant no text that a
-// message hides from its reader. A change (read, starred, a move, a folder) is made as the app's
-// own action makes it and shows at once; one to messages is an entry of the undo history marked
-// "AI:", which Undo takes back, and a folder made or renamed has none, as in the folder pane.
-// Rules are made, changed, tested, run and deleted as the user's are, each change an entry of the
-// undo history: a change to what a rule does switches it off, a rule that forwards is saved off,
-// and a run the assistant asks for forwards nothing. A draft is written in the app's composer and
-// saved, and where it stays open what the assistant wrote is shown as if typed, with all of it in
-// the message from the start. The message the user is writing can be read as it stands and added
-// to, in the user's own text and nowhere else, which Undo takes back too, and what the user
-// selected in it corrected word by word or rewritten, within the selection only and only while it
-// is the one the assistant read. A saved draft is opened as the user's click opens it, and with
-// several the user is to be asked which. Nothing is ever sent, and nothing deleted for good.
+// access, what its connection is doing and, while a command is done, what the assistant is doing.
+// A second tab waits while one holds the connection, and AI access switched off in one is off in
+// the other. Reading (lists, a search, a message, its conversation, an attachment) leaves the list
+// and the reader as they are and marks nothing read, and gives an assistant no text that a message
+// hides from its reader. A change (read, starred, a move, a folder) is made as the app's own
+// action makes it and shows at once; one to messages is an entry of the undo history marked "AI:",
+// which Undo takes back, and a folder made or renamed has none, as in the folder pane. Rules are
+// made, changed, tested, run and deleted as the user's are, each change an entry of the undo
+// history: a change to what a rule does switches it off, a rule that forwards is saved off, and a
+// run the assistant asks for forwards nothing. A draft is written in the app's composer and saved,
+// and where it stays open what the assistant wrote is shown as if typed, with all of it in the
+// message from the start. The message the user is writing can be read as it stands and added to,
+// in the user's own text and nowhere else, which Undo takes back too, and what the user selected
+// in it corrected word by word or rewritten, within the selection only and only while it is the
+// one the assistant read. A saved draft is opened as the user's click opens it, and with several
+// the user is to be asked which. Nothing is ever sent, and nothing deleted for good.
 // node tools/mcp-runtime.js [yahoo|gmail]
 const fs = require("fs");
 const os = require("os");
@@ -531,6 +532,20 @@ async function suite(provider) {
     await typeCode(code);
     await says("Connected.");
     expect(await said() === "Connected.", "the server's code again connects: " + await said());
+
+    // ---------- a second tab: it waits, and AI access switched off here is off there ----------
+    const other = await h.ctx.newPage();
+    await other.goto(`chrome-extension://${extId}/mail.html`);
+    const otherIs = phase => other.waitForSelector(`#mcp-mark[data-phase="${phase}"]`, { timeout: 15000 }).then(() => true, () => false);
+    expect(await otherIs("queued"), "a second tab waits while this one holds the connection");
+    const askedOff = server.asked.length;
+    await page.locator("#mcp-on").uncheck();
+    const otherOff = await otherIs("off");
+    await page.waitForTimeout(1800);
+    expect(otherOff && !(await other.locator("#mcp-on").isChecked()) && server.asked.length === askedOff, "switched off in one tab, AI access is off in the other, which does not take the connection: " + (server.asked.length - askedOff));
+    await other.close();
+    await page.locator("#mcp-on").check();
+    await says("Connected.");
 
     // ---------- off again: the row goes and the tab leaves the server ----------
     await page.locator("#mcp-on").uncheck();

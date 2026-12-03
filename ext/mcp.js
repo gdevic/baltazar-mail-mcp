@@ -64,6 +64,19 @@ export async function init(hooks) {
   mail = hooks;
   const kept = await chrome.storage.local.get([CODE_KEY, ON_KEY]);
   code = kept[CODE_KEY] || ""; on = !!kept[ON_KEY];
+  // AI access belongs to the extension, not to one tab: the switch and the code, changed in
+  // another tab, hold here at once. This tab's own change, coming back, is what it holds already.
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local") return;
+    const was = code, nextCode = CODE_KEY in changes ? changes[CODE_KEY].newValue || "" : code;
+    const nextOn = ON_KEY in changes ? !!changes[ON_KEY].newValue : on;
+    if (nextCode === code && nextOn === on) return;
+    code = nextCode; on = nextOn;
+    if (!on || !isCode(code)) { if (running) stop(); }
+    else if (!running) start();
+    else if (code !== was) { stop(); start(); }
+    syncSettings(); syncMark();
+  });
   drawSettings(); drawMark();
   // a tab that comes into view, or whose Settings open, looks for the server at once
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") nudge?.(); });
@@ -84,7 +97,11 @@ function start() {
   if (running) return;
   const mine = running = new AbortController();
   setPhase("queued");
-  navigator.locks.request("baltazar-mcp", { signal: mine.signal }, () => serve(mine.signal)).catch(() => {});
+  // the tab that held the lock may have let it go because AI access was switched off there,
+  // which is stored before this tab hears of it
+  navigator.locks.request("baltazar-mcp", { signal: mine.signal }, async () => {
+    if ((await chrome.storage.local.get(ON_KEY))[ON_KEY]) await serve(mine.signal);
+  }).catch(() => {});
 }
 function stop() {
   running?.abort(); running = null;

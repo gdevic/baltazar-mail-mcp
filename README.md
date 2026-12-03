@@ -57,7 +57,7 @@ Then, either way:
 
 Each edition's folder holds the same server, and one server works with both mailboxes. Claude Code starts the copy `setup` was last run from, by its path: after moving or renaming that folder, run `setup` again.
 
-The mail tab must be open. With both mailboxes connected, a tool call names one with `account` (`yahoo`, `gmail`, or the address).
+The mail tab must be open, and one is enough: with several, one holds the connection and the next takes it over when that one closes, and AI access switched off, or given a new code, in one tab is so in all. With both mailboxes connected, a tool call names one with `account` (`yahoo`, `gmail`, or the address).
 
 After the files in the folder are replaced, reload the extension, and start the assistant's server again (in Claude Code: `/mcp`, reconnect). A browser goes on running the page it loaded, and a mail tab that is older than the server would pass over what it does not know. The two therefore check each other: the tab tells the server what it can do, and the server refuses, with words that say to reload, a call the tab cannot honour; a tab refuses an argument it does not know; and a server refuses to pass a call through an older server that holds the port for another assistant, and says to restart that assistant.
 
