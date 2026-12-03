@@ -111,7 +111,7 @@ const SAY = {
 // A session is one pairing: its key, the counts seen, and what joined (a tab, or another server
 // relaying). A tab's commands wait in its queue; it takes one, answers it, and asks again.
 const sessions = new Map();     // sid -> { key, max, seen, role, born, ext, tab }
-const tabs = new Map();         // sid -> { sid, provider, account, app, version, level, origin, queue, waiting, seen, busy }
+const tabs = new Map();         // sid -> { sid, provider, account, app, version, level, origin, queue, waiting, seen, busy, handed }
 const pending = new Map();      // command id -> { ok, no, tab, timer }
 const blobs = new Map();        // token -> { tab, taken, bytes }: an attachment's bytes on their way
 let commandId = 0, arrivals = [], mismatchAt = 0, waitedAt = 0;
@@ -141,18 +141,26 @@ function sweep() {
   for (const tab of [...tabs.values()]) if (!tab.waiting && !tab.busy && now - tab.seen > SILENT_MS) dropTab(tab, "silent");
 }
 
+// A tab working on a command is not swept (busy) until it asks for the next one; handed is the
+// command's id, so that the command's timeout can let the tab go.
 function hand(tab) {
   if (!tab.waiting || !tab.queue.length) return;
-  const { reply, timer } = tab.waiting;
+  const { reply, timer } = tab.waiting, cmd = tab.queue.shift();
   tab.waiting = null; clearTimeout(timer);
-  tab.busy = true;
-  reply({ cmds: [tab.queue.shift()] });
+  tab.busy = true; tab.handed = cmd.id;
+  reply({ cmds: [cmd] });
 }
 
 function command(tab, op, args = {}, { ms = COMMAND_MS } = {}) {
   return new Promise((ok, no) => {
     const id = String(++commandId);
-    const timer = setTimeout(() => { pending.delete(id); tab.queue = tab.queue.filter(c => c.id !== id); no(new Error(SAY.silent)); }, ms);
+    // a tab that took the command and never answered is busy no longer: from now it has the
+    // silence a tab is allowed, and is swept if it does not ask again
+    const timer = setTimeout(() => {
+      pending.delete(id); tab.queue = tab.queue.filter(c => c.id !== id);
+      if (tab.handed === id) { tab.busy = false; tab.handed = null; tab.seen = Date.now(); }
+      no(new Error(SAY.silent));
+    }, ms);
     pending.set(id, { ok, no, tab, timer });
     tab.queue.push({ id, op, args });
     hand(tab);
@@ -264,7 +272,7 @@ function route(path, body, { origin, ext, answer, res }) {
     const tab = s.tab;
     tab.seen = Date.now();
     if (path === "/next") {
-      tab.busy = false;
+      tab.busy = false; tab.handed = null;
       if (tab.waiting) { clearTimeout(tab.waiting.timer); tab.waiting.reply({ cmds: [] }); }
       const timer = setTimeout(() => { if (tab.waiting?.timer === timer) { tab.waiting = null; tab.seen = Date.now(); reply({ cmds: [] }); } }, HOLD_MS);
       tab.waiting = { reply, timer };
