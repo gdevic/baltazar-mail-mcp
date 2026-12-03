@@ -6,11 +6,12 @@
 // The pairing code (32 hex digits, made in Settings) never travels. The tab sends a number of its
 // own and the code's id (a server holds one code for each mailbox, and the id tells it which is
 // meant without telling the code); the server answers with a number of its own and a proof, the
-// HMAC of both numbers under the code, which the tab checks before it says anything about itself. Both sides then derive a session key from
-// the code and the two numbers, and every later message is "<mac>\n<json>": the HMAC, under the
-// session key, of the direction, the path and the JSON. The JSON carries the session and a count
-// that only rises, so a message can be neither forged nor sent again, and an answer echoes the
-// count of what it answers. A program that takes the server's port later holds no session key.
+// HMAC of both numbers under the code, which the tab checks before it says anything about itself.
+// Both sides then derive a session key from the code and the two numbers, and every later message
+// is "<mac>\n<json>": the HMAC, under the session key, of the direction, the path and the JSON.
+// The JSON carries the session and a count that only rises, so a message can be neither forged
+// nor sent again, and an answer echoes the count of what it answers. A program that takes the
+// server's port later holds no session key.
 export const PORT = 18417;
 export const WIRE = 1;
 // What this copy of the page's side can do, as a number that rises with each thing added to it (a

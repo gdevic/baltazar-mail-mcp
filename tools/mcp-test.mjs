@@ -2,10 +2,10 @@
 // spoken to over its standard input and output, with this test playing the mail tab over the
 // local port: what it says of itself, what a tool call gets with no code, no tab, a tab of
 // another code and a tab that answers, how what is read comes back (a message's text after the
-// rest, an attachment as a file by a safe name), what a request that is not a paired tab's gets, a second
-// server that relays through the first and takes the port when the first ends, and that the
-// server ends with its input; then the commands a person runs (setup, status, remove) against a
-// stand-in for Claude Code's command line, and two mailboxes that pair each by its own saved
+// rest, an attachment as a file by a safe name), what a request that is not a paired tab's gets,
+// a second server that relays through the first and takes the port when the first ends, and that
+// the server ends with its input; then the commands a person runs (setup, status, remove) against
+// a stand-in for Claude Code's command line, and two mailboxes that pair each by its own saved
 // code. A call that needs more of the page's side than a tab has is refused, and the tab is not
 // asked. No tool may send mail or delete it for good.
 // node tools/mcp-test.mjs

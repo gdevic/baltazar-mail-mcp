@@ -1,9 +1,11 @@
 # The checks of AI access against the app (gdevic/baltazar-mail), which is checked out beside this
 # repository as it is on a developer's machine: this repository's own checks (the overlay, the
 # wire, the server, both editions in Playwright's Chromium against the app's mocked mailboxes),
-# and then the app's own browser suites run against the build with AI access, which tells whether
-# the glue disturbs the app. Every process of those suites loads tools/harness.js first, which
-# answers the app's test build with this repository's.
+# and then the app's own runtime suites and review scenarios run against the build with AI access,
+# which tells whether the glue disturbs the app. Every process of those suites loads
+# tools/harness.js first, which answers the app's test build with this repository's. The app's
+# smoke test is not among them: it builds the app's own extension, never the test build, so here
+# it would check only what the app's own checks do.
 # Runs on every push to main against the app's main, before every release against the app's tag
 # of the same version, and from the Actions tab against any branch or tag of the app.
 name: Checks
@@ -57,12 +59,6 @@ jobs:
       - name: This repository's checks
         working-directory: baltazar-mail-mcp
         run: node tools/check.js
-
-      - name: The app's smoke test, with AI access
-        working-directory: baltazar-mail
-        env:
-          NODE_OPTIONS: --require ${{ github.workspace }}/baltazar-mail-mcp/tools/harness.js
-        run: node tools/smoke.js
 
       - name: The app's Yahoo runtime test, with AI access
         working-directory: baltazar-mail

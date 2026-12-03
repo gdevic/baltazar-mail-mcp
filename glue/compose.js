@@ -3,8 +3,8 @@
 // that module and uses its functions by name, and the app's own source has none of it. It hands
 // mcp.js the composer's conversion of HTML to plain text, and what an assistant's draft needs of
 // the open composer: to put its recipients, subject and text into a message it opened, to read
-// the message the user is writing and to add text to it, and to save to Drafts. Nothing here
-// sends a message or discards one.
+// the message the user is writing, to add text to it and to correct or rewrite what the user
+// selected in it, and to save to Drafts. Nothing here sends a message or discards one.
 // uses: $ draft dirty fields editorSafe toText saveNow splitQuote CARET_HOLD
 // watches: openNow saveNow
 {
@@ -275,9 +275,9 @@
     // The selection is the user's word for what may change: whatever of the message is in it
     // can be named, a quoted or forwarded message and the signature too, where they are shown.
     // An edit's words must stand exactly once in the selection, with spaces and line breaks in
-    // them counting as one space, and no two edits may meet. All the edits are found before any is made: where one
-    // cannot be, nothing is changed, and the error says which and why. What goes in is plain
-    // text, a line break in it a line break.
+    // them counting as one space, and no two edits may meet. All the edits are found before any
+    // is made: where one cannot be, nothing is changed, and the error says which and why. What
+    // goes in is plain text, a line break in it a line break.
     // Answers how many were made (made), the ranges that hold what was put in (ranges), and what
     // steps answers: undo puts back the words that stood there, all of them.
     replace(edits) {
@@ -332,7 +332,7 @@
       }
       if (!lines.size) throw new Error("The selection holds no text that is shown, so there is nothing in it to change.");
       const order = [...lines.values()];
-      // Each edit's place: the line it is in, and where in that line's selected text it begins and ends.
+      // Each edit's place: its line, and where in that line's selected text it begins and ends.
       const found = [];
       for (const { find, with: put } of edits) {
         const hits = [];
@@ -364,7 +364,8 @@
       }
       dirty = true;
       const standing = nodes => nodes.filter(n => n.isConnected && ed.contains(n));
-      // one step for both ways, for every place still there: what stands in it gives way to what stood in it before
+      // one step for both ways, for every place still there:
+      // what stands in it gives way to what stood in it before
       const turn = () => {
         let turned = 0;
         for (const d of done) {
@@ -392,9 +393,10 @@
     // selection changes. The selection is the user's word for what may change: a quoted or
     // forwarded message and the signature go with it where the user selected them, which is how
     // an assistant takes them out of a message when asked to. Words selected within one line are
-    // replaced within it when what was written is of one line too. Otherwise the selected lines are replaced as lines: what of the first and of
-    // the last was not selected stays, and joins the first and the last line written where those
-    // are plain lines. Answers as add does; undo puts back what stood there, as it was.
+    // replaced within it when what was written is of one line too. Otherwise the selected lines
+    // are replaced as lines: what of the first and of the last was not selected stays, and joins
+    // the first and the last line written where those are plain lines. Answers as add does; undo
+    // puts back what stood there, as it was.
     rewrite({ html, text, formatted }) {
       const nothing = () => new Error("Nothing is selected in the text of the message being written. Ask the user to select what is to be changed.");
       if (!draft.html) {
@@ -432,7 +434,8 @@
       made.innerHTML = editorSafe(html);
       const BLOCKS = "div, p, ul, ol, li, table, blockquote, pre, h1, h2, h3, h4, hr";
       const standing = nodes => nodes.filter(n => n.isConnected && ed.contains(n));
-      // What the assistant wrote, as it stands in the message, for the tint and for showing it as typed.
+      // What the assistant wrote, as it stands in the message,
+      // for the tint and for showing it as typed.
       let written;
       const rangeOf = () => {
         const now = standing(written);
@@ -441,7 +444,8 @@
         r.setStartBefore(now[0]); r.setEndAfter(now.at(-1));
         return r;
       };
-      // One step for both ways: the nodes that stand there now give way to those that stood there before.
+      // One step for both ways: the nodes that stand there
+      // now give way to those that stood there before.
       let inside, outside;
       const turn = () => {
         const there = standing(inside);
@@ -461,13 +465,15 @@
         const fresh = [...made.content.childNodes].filter(n => n.nodeType === 1 || n.data.trim());
         if (!fresh.length) throw new Error("Nothing to put in place of the selection: nothing is left of the body once it is cleaned.");
         written = fresh.slice();
-        // The block that holds the selected lines side by side: not a line itself, nor the inside of a list or a table.
+        // The block that holds the selected lines side by side:
+        // not a line itself, nor the inside of a list or a table.
         const isLine = n => blocky(n) && ![...n.children].some(blocky);
         let holder = range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement;
         while (holder !== ed && (!blocky(holder) || isLine(holder) || holder.matches("ul, ol, li, table, thead, tbody, tr, td, th"))) holder = holder.parentElement;
         const childOf = n => { while (n.parentNode !== holder) n = n.parentNode; return n; };
         const first = childOf(range.startContainer), last = childOf(range.endContainer);
-        // What of the first and of the last was not selected, as copies: before the selection, and after it.
+        // What of the first and of the last was not selected,
+        // as copies: before the selection, and after it.
         const head = document.createRange(), tail = document.createRange();
         head.setStartBefore(first); head.setEnd(range.startContainer, range.startOffset);
         tail.setStart(range.endContainer, range.endOffset); tail.setEndAfter(last);

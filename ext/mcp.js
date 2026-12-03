@@ -30,7 +30,8 @@ import { copyText } from "./guide.js";
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const shape = rowShaper(noBidi);
-// In chrome.storage.local, apart from the app's settings: the pairing code, and whether AI access is on.
+// In chrome.storage.local, apart from the app's settings:
+// the pairing code, and whether AI access is on.
 const CODE_KEY = "mcpCode", ON_KEY = "mcpOn";
 let mail = null, pen = null;    // what the glue in mail.js and in compose.js hands over
 let code = "", on = false, running = null, phase = "off", nudge = null;
@@ -207,7 +208,7 @@ async function bodyOf(id) {
   try { return await api.body(id); }
   catch (e) { if (api.isGone(e)) throw new Error(GONE); throw e; }
 }
-// The rows of the messages a change names: those shown, and for the others the message as it is now.
+// The rows of the messages a change names: those shown, and for others the message as it is now.
 async function rowsFor(given) {
   const ids = [...new Set((Array.isArray(given) ? given : [given]).map(x => String(x ?? "").trim()).filter(Boolean))];
   if (!ids.length) throw new Error("Which messages? Give their ids.");
@@ -261,7 +262,7 @@ const MODES = { new: "new", reply: "reply", reply_all: "replyAll", forward: "for
 // with this many characters of how its text begins, for the user to be asked which.
 const DRAFTS_TOLD = 10, DRAFT_BEGINS = 400;
 const given = v => v != null && v !== "" && !(Array.isArray(v) && !v.length);
-// Addresses as an assistant gives them: a list, or one line, of "name <address>" or plain addresses.
+// Addresses as an assistant gives them: a list, or a line, of "name <address>" or bare addresses.
 const people = v => given(v) ? parseAddrs(Array.isArray(v) ? v.join(", ") : String(v)) : null;
 
 // The arguments each command takes. One that is not among them is refused, not passed over: it
@@ -271,7 +272,7 @@ const ARGS = {
   conversation: ["id"], attachment: ["id", "part", "token"], contacts: ["query", "limit"], mark: ["ids", "read", "starred"], move: ["ids", "to"],
   createFolder: ["name", "parent"], renameFolder: ["folder", "name"], draft: ["mode", "id", "to", "cc", "bcc", "subject", "body", "html", "open", "after", "edits", "selection"],
   rules: [], rule: ["id"], saveRule: ["id", "name", "on", "when", "if", "unless", "then", "stop", "position"], deleteRule: ["id"],
-  testRule: ["id", "if", "unless", "folder", "subfolders", "limit"], runRules: ["id", "folder", "ids"], ruleActivity: ["id", "limit", "offset"],
+  testRule: ["id", "if", "unless", "folder", "limit"], runRules: ["id", "folder", "ids"], ruleActivity: ["id", "limit", "offset"],
 };
 
 // ---------- rules ----------
@@ -513,19 +514,21 @@ const OPS = {
     // several paragraphs or all of it, and for nothing outside the selection. Within it the
     // assistant does what the user asked, since the user chose what may change and can take it
     // back; a quoted message or the signature that the user selected is part of that. body takes
-    // the place of all that is selected: other words, other paragraphs, another form. edits changes words in place and leaves the rest of the
-    // selection, its paragraphs and its formatting as they are: a list of words of the selection
-    // (find) and what is to stand in their place (with), all found before any is made
-    // (glue/compose.js says exactly what each does). selection is the selection's name as the
-    // assistant read it, and must be the name of what is selected now. What was done is one
-    // entry of the undo history, which puts back what stood there, and is tinted.
+    // the place of all that is selected: other words, other paragraphs, another form. edits
+    // changes words in place and leaves the rest of the selection, its paragraphs and its
+    // formatting as they are: a list of words of the selection (find) and what is to stand in
+    // their place (with), all found before any is made (glue/compose.js says exactly what each
+    // does). selection is the selection's name as the assistant read it, and must be the name of
+    // what is selected now. What was done is one entry of the undo history, which puts back what
+    // stood there, and is tinted.
     if (mode === "replace") {
       if (!isOpen()) throw new Error("No message is being written in the mail tab. replace changes what the user has selected in one.");
       if (given(a.to) || given(a.cc) || given(a.bcc) || given(a.subject)) throw new Error("replace changes the selected text only: the recipients and the subject of the message being written are the user's to change.");
       const rewrites = !!body.trim(), corrects = given(a.edits);
       if (rewrites === corrects) throw new Error("Give either body, which takes the place of all that is selected, or edits, which change words within it; not both, and not neither.");
       const edits = (Array.isArray(a.edits) ? a.edits : []).map(e => ({
-        // words named as read_composer shows them, which is with its marks and, at a line's start, with the marks plain text gives a quoted line and a list's item
+        // words named as read_composer shows them, which is with its marks and, at a
+        // line's start, with the marks plain text gives a quoted line and a list's item
         find: unmarked(String(e?.find ?? "")).replace(/^\s*(?:>\s?)*(?:(?:•|\d+\.)\s)?/, ""),
         with: String(e?.with ?? "").replace(/\r\n?/g, "\n"),
       }));
@@ -630,7 +633,8 @@ function replay(wrote) {
   const pane = $("compose"), box = $("c-body"), texts = [];
   for (let walk = document.createTreeWalker(wrote.commonAncestorContainer, NodeFilter.SHOW_TEXT), n; (n = walk.nextNode());) if (n.data.length && wrote.intersectsNode(n)) texts.push(n);
   const total = texts.reduce((sum, n) => sum + n.data.length, 0);
-  // with nothing to type, or for a reader who asked for less motion, the text is there at once, tinted
+  // with nothing to type, or for a reader who asked for less motion,
+  // the text is there at once, tinted
   if (!total || matchMedia("(prefers-reduced-motion: reduce)").matches) return tint(wrote);
   const caret = el("div", { id: "mcp-caret", hidden: true }, el("b", { textContent: "AI" }));
   caret.setAttribute("aria-hidden", "true");
