@@ -1,7 +1,5 @@
 # Baltazar Mail: AI access (MCP)
 
-# EXPERIMENTAL. FOR PRIVATE USE ONLY. ENTIRELY AT YOUR OWN RISK.
-
 > [!CAUTION]
 > **This is an experiment, not a product.** It is meant only for people who know exactly what they are doing, on their own computer, with their own mail, and who take full responsibility for whatever happens.
 >
@@ -31,7 +29,7 @@ The build here is an overlay. `tools/build.js` asks the app's own build for each
 
 - **`ext/`** is added: `mcp.js` (the bridge in the page) and `mcpwire.js` (pairing and signing).
 - **`server/`** is added as a folder: the assistant's server, so the extension's folder holds all that AI access needs. The manifest names nothing in it, so the browser loads nothing from it.
-- **`glue/`** is appended: each file to the app's file of the same name. Appended to a module, the glue stands inside it and uses its functions by name. That is how AI access reaches the folder pane, the undo history and the composer while the app's source knows nothing of it.
+- **`glue/`** is appended: each file to the app's file of the same name. Appended to a module, the glue stands inside it and uses its functions by name. That is how AI access reaches the folder pane, the undo history, the composer and Rules while the app's source knows nothing of it.
 - **The manifest** lets the pages reach the one local address, and says "with AI access" beside the version.
 
 The build with AI access keeps the app's version and the extension's key, so it is the same extension as the app's own build: the browser holds one or the other, with the same settings and sign-in.
@@ -55,7 +53,7 @@ Then, either way:
 3. In the mail tab: Settings, AI access, tick the box, press Copy.
 4. In the folder the extension is loaded from, run `node server/baltazar-mail-mcp.mjs setup`. It takes the code from the clipboard, saves it, and adds the server to Claude Code. Do steps 3 and 4 once for each mailbox.
 
-`node server/baltazar-mail-mcp.mjs status` says what is set up and which mailboxes answer; `remove` takes the server out of Claude Code and forgets the codes. The codes are kept in `%APPDATA%\baltazar-mail\pairing-codes` (`~/.config/baltazar-mail/` elsewhere).
+`node server/baltazar-mail-mcp.mjs status` says what is set up and which mailboxes answer; `remove` takes the server out of Claude Code and forgets the codes. The codes are kept in `%APPDATA%\baltazar-mail\pairing-codes` on Windows, and elsewhere in `$XDG_CONFIG_HOME/baltazar-mail/pairing-codes` (`~/.config/baltazar-mail/pairing-codes` when `XDG_CONFIG_HOME` is not set).
 
 Each edition's folder holds the same server, and one server works with both mailboxes. Claude Code starts the copy `setup` was last run from, by its path: after moving or renaming that folder, run `setup` again.
 
@@ -104,7 +102,7 @@ An assistant can also open a draft saved in Drafts, as your click on it there op
 
 ## What it is built not to do
 
-- **Send.** No tool sends, and the page's side of the feature calls nothing that does. A draft waits for you. An assistant can make a rule that forwards or replies, as you can in Rules, but such a rule is saved switched off, marked as the assistant's, and only you switch it on, in the mail tab, once you have read what it does; any change an assistant makes to it switches it off again. Once on, the rule sends by itself as mail comes, as a rule of yours does, within the limits Rules keeps (once for each message, ten an hour, never to mailing lists or automated senders for a reply). `run_rules` never forwards or replies: what a rule would have sent is left out, and Activity says so.
+- **Send.** No tool sends, and the page's side of the feature calls nothing that does. A draft waits for you. An assistant can make a rule that forwards or replies, as you can in Rules, but such a rule is saved switched off, marked as the assistant's, and only you switch it on, in the mail tab, once you have read what it does; any change an assistant makes to it switches it off again. Once on, the rule sends by itself as mail comes, as a rule of yours does, within the limits Rules keeps (once for each message, ten an hour and fifty a day; a reply never to a mailing list or an automated sender, and to each sender only once in the days the rule sets). `run_rules` never forwards or replies: what a rule would have sent is left out, and Activity says so.
 - **Delete for good, or empty a folder.** A message moved to Trash is in Trash.
 - **Delete a folder.**
 - **Put away or change what you are writing.** A new message, reply or forward is refused while a message is open in the composer, and so is opening a saved draft; that holds also for a message you start while the assistant's is being prepared. An assistant can add to the message that is open (`draft_message` with the mode `continue`): its text goes into your own text as lines of its own, at your caret or after a line of yours that it names. It can change the text you have selected there (the mode `replace`), which is the one way your own words change: within your selection, quoted mail and signature included where you selected them, it may correct or rewrite as you asked, while that is the selection it read, and Undo puts back what stood there. Nothing else of the message changes: the rest of your words, the recipients and the subject stay as they are. With your caret inside a quoted original, the quote is split there, as your own Enter would split it. A saved draft changes in that way only: opened in the composer (the mode `open_draft`) and added to there.
@@ -116,7 +114,7 @@ These limits are in what the tools can do at all, and tests hold them. They are 
 The build always uses the app's repository as it is now, so its changes need no merging here. Two things can go out of step, and both are reported:
 
 - **A name the glue uses is gone.** Each glue file lists the app's names it uses (`uses:`); the build stops and names the missing ones.
-- **A function the glue follows has changed.** The glue's actions use the app's own (`setFlagRows`, `moveRows`, `startCompose` and a few others) for messages that need not be in the list, its rule glue wraps the app's check of a rule and its Rules rows (`normalize`, `rowHtml`, `cardHtml`), and it follows the runner's way of leaving forwards and replies out of an assistant's run (`runNow`, `apply`, `mailOut`). Each glue file lists them (`watches:`), and the build reports any whose text differs from what `glue/watched.json` records. Compare the function with the glue, run the checks, then `node tools/build.js --reviewed`.
+- **A function the glue follows has changed.** The glue makes its changes in turn with the user's own actions (`run`, `inTurn`) and as the app's actions make them (`setFlagRows`, `moveRows`), for messages that need not be in the list; it opens the composer and a saved draft as the app does (`startCompose`, `editDraft`), and makes and renames folders as the folder pane does (`createFolderIn`, `renameFolderAsk`). Its composer glue rests on how the composer lays out a message it opens and how it saves one (`openNow`, `saveNow`), its rule glue wraps the app's check of a rule and its Rules rows (`normalize`, `rowHtml`, `cardHtml`), and it follows the runner's way of leaving forwards and replies out of an assistant's run (`runNow`, `apply`, `mailOut`). Each glue file lists them (`watches:`), and the build reports any whose text differs from what `glue/watched.json` records. Compare the function with the glue, run the checks, then `node tools/build.js --reviewed`.
 
 ## Versions and releases
 

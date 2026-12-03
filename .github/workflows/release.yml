@@ -127,7 +127,6 @@ jobs:
           version="$VERSION"
           app="${APP_TAG#v}"
           cat > notes.md <<NOTES
-          ## EXPERIMENTAL. FOR PRIVATE USE ONLY. ENTIRELY AT YOUR OWN RISK.
           This adds AI access (MCP) to Baltazar Mail $app. It is an experiment, for people who know exactly what they are doing and who take full responsibility: once an AI assistant is attached to a mailbox, anything can happen. Read the [README](https://github.com/$REPO#readme) first. Baltazar Mail itself has no MCP code of any kind and is not affected by anything here.
 
           ### What is here

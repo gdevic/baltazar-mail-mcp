@@ -8,8 +8,8 @@
 // the manifest names nothing in it, so the browser loads nothing from it. Each file of glue/ is
 // appended to the app's file of the same name: appended to a module, the glue stands inside it and
 // uses the module's own functions by name, which is how AI access reaches the folder pane, the
-// undo history and the composer without the app's source knowing of it. And the manifest lets the
-// pages reach the one address on this computer where the assistant's server listens.
+// undo history, the composer and Rules without the app's source knowing of it. And the manifest
+// lets the pages reach the one address on this computer where the assistant's server listens.
 //
 // A piece of glue says in its first lines which names of the app's file it uses ("uses:") and
 // which of its functions it follows closely enough that a change to one should be looked at
