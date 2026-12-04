@@ -177,6 +177,8 @@ async function suite(provider) {
     const rows = sel => page.locator(`#rows .row${sel}`).count();
     const until = async (what, ms = 8000) => { for (const end = Date.now() + ms; Date.now() < end;) { if (await what()) return true; await page.waitForTimeout(100); } return false; };
     const undo = () => page.click('#st-acts [data-act="undo"]');
+    // an undo is over, the folders checked again after it, once Redo is back and names its entry
+    const undone = label => until(async () => { const b = page.locator('#st-acts [data-act="redo"]'); return await b.isEnabled() && (await b.getAttribute("title")).includes(label); });
     // what the mailbox was asked to change: Yahoo's calls, Gmail's labels
     const yahooAsked = name => h.calls.filter(c => c.name === name).map(c => JSON.stringify(c.envelope));
     const labels = id => h.gmail.messages.get(id)?.labelIds || [];
@@ -213,9 +215,11 @@ async function suite(provider) {
     expect(Number(await count(inboxId)) === Number(inboxBefore) - 1, `and their folder's count follows: Inbox ${await count(inboxId)}`);
     expect(/^Undo: AI: star 2 messages/.test(await undoSays()), "each change is an entry of its own: " + await undoSays());
     expect(gm ? labels(outside).includes("STARRED") && !labels(outside).includes("UNREAD") : yahooAsked("messages.starFlagUpdate").some(e => e.includes(outside)), "the mailbox was told of the one in another folder");
-    await undo(); await until(async () => /AI: mark 2 messages read/.test(await undoSays()));
-    await undo(); await until(async () => await count(inboxId) === inboxBefore);
-    expect(await count(inboxId) === inboxBefore && (!gm || (labels(outside).includes("UNREAD") && !labels(outside).includes("STARRED"))), `both are taken back: Inbox ${await count(inboxId)}`);
+    const readsFrom = gm ? 0 : yahooAsked("messages.readFlagUpdate").length;
+    await undo(); await undone("AI: star 2 messages");
+    await undo(); await undone("AI: mark 2 messages read");
+    const unreadAgain = gm ? labels(outside).includes("UNREAD") && !labels(outside).includes("STARRED") : yahooAsked("messages.readFlagUpdate").slice(readsFrom).some(e => e.includes(outside) && /"read":false/.test(e));
+    expect(await count(inboxId) === inboxBefore && unreadAgain, `both are taken back: Inbox ${await count(inboxId)}`);
     await page.click(`#folder-list .folder[data-id="${inboxId}"]`);
     await until(async () => (await page.locator("#list-title").textContent()) === "Inbox" && await rows("") === rowsBefore);
 
