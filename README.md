@@ -1,12 +1,5 @@
 # Baltazar Mail: AI access (MCP)
 
-> [!CAUTION]
-> **This is an experiment, not a product.** It is meant only for people who know exactly what they are doing, on their own computer, with their own mail, and who take full responsibility for whatever happens.
->
-> **Once you attach an AI assistant to a mailbox through MCP, anything can happen.** An assistant can misunderstand you, and a message written by a stranger can talk it into doing what you never asked for. The limits described below lower that risk. They do not remove it.
->
-> There is no warranty, no support and no promise that it keeps working. If you are not sure whether this is for you, it is not: use [Baltazar Mail](https://github.com/gdevic/baltazar-mail) as it comes.
-
 ## Baltazar Mail itself is not affected
 
 **Baltazar Mail is, and remains, safe to use.** That holds for every version of it: the packages in the browser stores, the released ZIPs, and any copy built from [its repository](https://github.com/gdevic/baltazar-mail).
