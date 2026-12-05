@@ -64,12 +64,17 @@ async function suite(provider) {
     await page.waitForSelector("#mcp-mark", { timeout: 5000 });
     expect(await mark() === "off: AI access: off" && await page.locator("#top #mcp-mark").isVisible(), "the header says that this copy has AI access, and that it is off: " + await mark());
     await page.click("#mcp-mark");
-    const atEnd = () => page.evaluate(() => { const b = document.getElementById("settings-box"); return `${(b.scrollTop + b.clientHeight) >= (b.scrollHeight - 1)} ${document.activeElement.id}`; });
+    // whether Settings are scrolled to their end, what has the focus, and whether that is in view
+    const where = () => {
+      const b = document.getElementById("settings-box"), f = document.activeElement, box = b.getBoundingClientRect(), r = f.getBoundingClientRect();
+      return `${(b.scrollTop + b.clientHeight) >= (b.scrollHeight - 1)} ${f.id} ${r.height > 0 && r.top >= box.top && r.bottom <= box.bottom}`;
+    };
+    const atEnd = () => page.evaluate(where);
     // Settings go on filling for a moment after they open: the end is in view once they have
-    const settles = want => page.waitForFunction(w => { const b = document.getElementById("settings-box"); return `${(b.scrollTop + b.clientHeight) >= (b.scrollHeight - 1)} ${document.activeElement.id}` === w; }, want, { timeout: 5000 }).catch(() => {});
-    await settles("true mcp-on");
+    const settles = want => page.waitForFunction(`(${where})() === ${JSON.stringify(want)}`, null, { timeout: 5000 }).catch(() => {});
+    await settles("true mcp-on true");
     await page.waitForTimeout(900);
-    expect(await page.locator("#settings").isVisible() && await atEnd() === "true mcp-on", "a click on the marker opens Settings at their end, where AI access is, on its switch while it is off: " + await atEnd());
+    expect(await page.locator("#settings").isVisible() && await atEnd() === "true mcp-on true", "a click on the marker opens Settings at their end, where AI access is, with its switch in view and focused while it is off: " + await atEnd());
     await page.waitForSelector("#mcp-on", { timeout: 5000 });
     expect(!(await page.locator("#mcp-on").isChecked()) && !(await page.locator("#mcp-row").isVisible()), "AI access is off at first, and its row is not shown");
     await page.waitForTimeout(1500);
@@ -525,9 +530,9 @@ async function suite(provider) {
 
     // ---------- another code in the box: said in place; the server's code again: connected ----------
     await page.click("#mcp-mark");
-    await settles("true mcp-copy");
+    await settles("true mcp-copy true");
     await page.waitForTimeout(900);
-    expect(await atEnd() === "true mcp-copy", "switched on, a click on the marker opens Settings at their end with Copy focused: " + await atEnd());
+    expect(await atEnd() === "true mcp-copy true", "switched on, a click on the marker opens Settings at their end with Copy in view and focused: " + await atEnd());
     await typeCode("0123456789abcdef0123456789abcdef");
     await says("The server has a different code.");
     expect(await said() === "The server has a different code." && await mark() === "code: AI access: wrong code", `a code the server does not hold is said, by the marker too: ${await said()} / ${await mark()}`);

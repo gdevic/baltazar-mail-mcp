@@ -743,7 +743,7 @@ function showTint() {
 const entryFor = put => ({ undo: put.undo, redo: async () => { await put.redo(); tint(put.range()); }, alive: put.alive });
 
 // ---------- Settings ----------
-// A section of its own, put in before the update note: the switch and, while it is on, one row
+// A section of its own, the last, after Contacts: the switch and, while it is on, one row
 // with what the connection is doing, the pairing code and Copy. The code can be typed over (a
 // mailbox can take another's code); emptied, it is made anew.
 function drawSettings() {
@@ -756,7 +756,7 @@ function drawSettings() {
   field.setAttribute("aria-label", "Pairing code");
   const copy = el("button", { type: "button", id: "mcp-copy", textContent: "Copy", title: "Copy the pairing code" });
   box.append(el("b", { textContent: "AI access" }), label, el("div", { className: "set-row", id: "mcp-row" }, said, field, copy));
-  $("update-note").before(box);
+  $("ct-rebuild").closest(".set-row").after(box);
   tick.onchange = async () => {
     if (tick.checked && !isCode(code)) await setCode(newCode());
     on = tick.checked;
