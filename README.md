@@ -14,6 +14,10 @@ AI access exists only in a copy built from this repository or downloaded from it
 
 It lets an AI assistant on your computer (Claude Code, or any client that speaks MCP) work with the mail in Baltazar Mail, for Yahoo™ Mail and Gmail™ alike: read and search messages, organise them, and prepare drafts. It never sends: only you press Send.
 
+![Baltazar Mail with AI access: the marker in the header says "AI is writing a draft", and the reply the assistant wrote stands tinted in the composer under the bar "The assistant wrote the tinted text"](docs/screenshots/ai-access.png)
+
+The names, addresses and messages in the picture are invented.
+
 ## How it is put together
 
 An assistant starts the MCP server (`server/baltazar-mail-mcp.mjs`, one file, Node 22 or later, no dependencies). The server listens on `127.0.0.1:18417`. The mail tab, once AI access is switched on in its Settings, asks the server for work and answers it. The two pair with a code that Settings shows and that never travels; every message between them is signed.
