@@ -16,7 +16,7 @@ It lets an AI assistant on your computer (Claude Code, or any client that speaks
 
 ![Baltazar Mail with AI access: the marker in the header says "AI is writing a draft", and the reply the assistant wrote stands tinted in the composer under the bar "The assistant wrote the tinted text"](docs/screenshots/ai-access.png)
 
-The names, addresses and messages in the picture are invented.
+The names, addresses, messages and pairing code in the pictures are invented.
 
 ## How it is put together
 
@@ -47,8 +47,11 @@ Steps 1 and 2 put the extension with AI access in place of the app's own, in one
 
 Then, either way:
 
-3. In the mail tab: Settings, AI access, tick the box, press Copy.
+3. In the mail tab, click the AI access marker in the header (or open Settings, where AI access is at the end), tick the box and press Copy.
 4. In the folder the extension is loaded from, run `node server/baltazar-mail-mcp.mjs setup`. It takes the code from the clipboard, saves it, and adds the server to Claude Code. Do steps 3 and 4 once for each mailbox.
+5. Start a Claude Code session: one started before `setup` does not have the server. It starts the server, and the mail tab connects to it: Settings and the marker in the header say Connected.
+
+![The end of Settings: AI access switched on and Connected, with the pairing code and Copy](docs/screenshots/settings.png)
 
 `node server/baltazar-mail-mcp.mjs status` says what is set up and which mailboxes answer; `remove` takes the server out of Claude Code and forgets the codes. The codes are kept in `%APPDATA%\baltazar-mail\pairing-codes` on Windows, and elsewhere in `$XDG_CONFIG_HOME/baltazar-mail/pairing-codes` (`~/.config/baltazar-mail/pairing-codes` when `XDG_CONFIG_HOME` is not set).
 
