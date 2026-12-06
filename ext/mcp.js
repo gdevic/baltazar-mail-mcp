@@ -390,11 +390,12 @@ const OPS = {
     return { activity: got.slice(0, limit).map(activityOut), more: got.length > limit };
   },
 
-  // one more row is asked for than is given, which tells whether more exist
+  // one more row is asked for than is given, which tells whether more exist (api.listed: the rows the
+  // provider listed, the hidden draft of Keep in mailbox among them)
   messages: async a => {
     const f = folderOf(a.folder ?? "inbox"), { limit, offset } = paging(a);
     const r = await api.list(f.id, limit + 1, offset);
-    return { folder: String(f.id), messages: rowsOut(r.messages.slice(0, limit)), more: r.messages.length > limit };
+    return { folder: String(f.id), messages: rowsOut(r.messages.slice(0, limit)), more: api.listed(r) > limit };
   },
 
   // The search of the search box: a query the provider answers in one request pages there; a
@@ -409,7 +410,7 @@ const OPS = {
     const nq = nativeQuery(ast, api.dialect);
     if (nq) {
       const r = scope ? await api.searchScoped(nq, { include: scope }, limit + 1, offset) : await api.search(nq, limit + 1, offset);
-      return { messages: rowsOut(r.messages.slice(0, limit)), more: r.messages.length > limit };
+      return { messages: rowsOut(r.messages.slice(0, limit)), more: api.listed(r) > limit };
     }
     const r = await evaluate(ast, (q, n) => api.query(q, n).then(x => x.messages), api.scopeFilter({ include: scope }), api.dialect);
     return { messages: rowsOut(r.messages.slice(offset, offset + limit)), more: r.messages.length > offset + limit, ...(r.truncated ? { truncated: true } : {}) };
