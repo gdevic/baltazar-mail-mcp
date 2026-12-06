@@ -92,12 +92,13 @@ jobs:
           # tools/build.js asks the app's build, at the app's tag, for each edition and lays this
           # repository over it. As in the app's own release, no local.json is here, so a ZIP
           # carries what the app's ZIP carries and no more; the folder inside keeps the app's
-          # name, and the app's licence goes in as it does there. Each ZIP must hold the
-          # assistant's server, the file of this commit, or it is not published.
+          # name, and this repository's licence, the same as the app's, goes in as it does
+          # there. Each ZIP must hold the assistant's server, the file of this commit, or it is
+          # not published.
           node tools/build.js --release
           for name in baltazar-mail-yahoo baltazar-mail-gmail; do
             find "dist/$name" -name '.DS_Store' -delete
-            cp ../baltazar-mail/LICENSE "dist/$name/LICENSE"
+            cp LICENSE "dist/$name/LICENSE"
             if grep -q '"oauth2"' "dist/$name/manifest.json"; then echo "the $name manifest carries an OAuth client"; exit 1; fi
             if ! cmp -s server/baltazar-mail-mcp.mjs "dist/$name/server/baltazar-mail-mcp.mjs"; then echo "the $name build does not hold the server of this commit"; exit 1; fi
             zipname="$name-$VERSION-mcp.zip"

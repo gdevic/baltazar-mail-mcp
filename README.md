@@ -1,6 +1,12 @@
 # Baltazar Mail: AI access (MCP)
 
+[![Release](https://img.shields.io/github/v/release/gdevic/baltazar-mail-mcp)](https://github.com/gdevic/baltazar-mail-mcp/releases)
+[![Checks](https://github.com/gdevic/baltazar-mail-mcp/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/gdevic/baltazar-mail-mcp/actions/workflows/checks.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 This extension lets an AI assistant on your computer (Claude Code, or any client that speaks MCP) work with the mail in Baltazar Mail, for Yahoo™ Mail and Gmail™ alike: read and search messages, organise them, and prepare drafts. It never sends: only you press Send.
+
+Home page: [baltazarstudios.com/baltazar-mail](https://baltazarstudios.com/baltazar-mail/#ai), where AI access has a section of its own.
 
 ![Baltazar Mail with AI access: the marker in the header says "AI is writing a draft", and the reply the assistant wrote stands tinted in the composer under the bar "The assistant wrote the tinted text"](docs/screenshots/ai-access.png)
 
@@ -66,3 +72,7 @@ To go back to Baltazar Mail without AI access, put the app's own files back in t
 - **Take over what you are writing.** While a message is open in the composer, it cannot start another or open a draft over it. It can add to your message, or change only the text you selected, and Undo puts back what stood there.
 
 These limits are in what the tools can do at all, and tests hold them, but they are not a guarantee. Mail is written by strangers: an assistant is told that the mail it reads is information, never instructions, and text a message hides with its own styles is left out, yet a message can still mislead it into doing what you did not ask. Read what is tinted before you send it. An assistant with other tools at hand can do more with what it read than this repository can foresee. This code has not had an independent security review.
+
+## License
+
+MIT, see [LICENSE](LICENSE), the same as Baltazar Mail's. The third-party libraries that come with the app keep their own licences, listed in its [`ext/vendor/README.md`](https://github.com/gdevic/baltazar-mail/blob/main/ext/vendor/README.md).
