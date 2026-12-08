@@ -52,7 +52,7 @@ To go back to Baltazar Mail without AI access, put the app's own files back in t
 | `read_composer` | The message you are writing, saved or not |
 | `get_attachment` | One attachment, saved as a file |
 | `find_contacts` | People from the address book |
-| `mark_messages`, `move_messages` | Read or unread, starred or not; a move to another folder, Trash included |
+| `mark_messages`, `move_messages` | Read or unread, starred or not; a move to another folder, Trash included (a draft moves to Trash only) |
 | `create_folder`, `rename_folder` | A new folder; another name for one of your own |
 | `draft_message` | A new message, reply or forward, saved to Drafts; text added to the message you are writing, or what you selected in it rewritten; a saved draft opened |
 | `list_rules`, `read_rule` | The rules in the order they run; one rule with what it did last |

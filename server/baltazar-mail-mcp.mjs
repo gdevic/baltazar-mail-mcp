@@ -486,7 +486,7 @@ const TOOLS = [
     inputSchema: { type: "object", properties: { ids: IDS, read: { type: "boolean", description: "true marks them read, false unread." }, starred: { type: "boolean", description: "true stars them, false takes the star off." }, account: ACCOUNT }, required: ["ids"], additionalProperties: false },
     run: a => ask(a.account, "mark", { ids: a.ids, read: a.read, starred: a.starred }) },
   { name: "move_messages", annotations: CHANGES,
-    description: `Moves messages to a folder. To delete, move them to trash: they stay in Trash, and nothing here deletes for good. ${UNDO} The answer has the ids moved, those that failed, and those already there.`,
+    description: `Moves messages to a folder. To delete, move them to trash: they stay in Trash, and nothing here deletes for good. A draft moves to trash only. ${UNDO} The answer has the ids moved, those that failed, and those already there.`,
     inputSchema: { type: "object", properties: { ids: IDS, to: { type: "string", description: `Where to: a folder's id or full name from list_folders, or inbox, archive, spam or trash.` }, account: ACCOUNT }, required: ["ids", "to"], additionalProperties: false },
     run: a => ask(a.account, "move", { ids: a.ids, to: a.to }) },
   { name: "create_folder", annotations: ADDS,

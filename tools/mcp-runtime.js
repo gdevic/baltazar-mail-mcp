@@ -352,6 +352,10 @@ async function suite(provider) {
     const forward = await server.call("draft_message", { mode: "forward", id: withFiles, to: ["x@example.com"], body: "For you.", open: false });
     expect(!forward.error && saves() === savesBefore + 3 && !(await composing()), "a forward is prepared the same way: " + forward.text);
     if (!gm) expect(/^Fwd: Subject/.test(lastSave().message.headers.subject) && lastSave().message.attachments.some(a => a.messageReference?.id === withFiles) && lastSave().simpleBody.html.includes("Forwarded message"), "with the original and its files");
+    // a draft of the mailbox's Drafts: Yahoo's mock places the one just saved in no folder it lists
+    const aDraft = gm ? forward.value.id : "MSG3_1";
+    const draftMoved = await server.call("move_messages", { ids: [aDraft, mover], to: "archive" });
+    expect(draftMoved.error && /^A draft is not moved/.test(draftMoved.text) && draftMoved.text.includes(aDraft) && !draftMoved.text.includes(mover), "a draft is not moved, as in the app, and nothing with it: " + draftMoved.text);
     const badTo = await server.call("draft_message", { to: ["not an address"], body: "x" });
     expect(badTo.error && /Not an address/.test(badTo.text) && !(await composing()) && saves() === savesBefore + 3, "what is not an address is refused before anything opens: " + badTo.text);
     expect((await server.call("draft_message", { mode: "reply_all", body: "x" })).error && (await server.call("draft_message", { mode: "shout", body: "x" })).error && (await server.call("draft_message", {})).error, "a reply needs its message, and a mode is one of those there are");

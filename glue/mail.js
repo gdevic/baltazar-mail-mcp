@@ -8,7 +8,7 @@
 // list; its entry in the undo history begins with "AI:". A folder made or renamed has no entry,
 // as in the folder pane. No function here sends a message, deletes one for good or empties a
 // folder.
-// uses: $ api compose state run status plural pushUndo setFlagRows moveRows current inTurn folderType folderName folderByType subfolders isHidden managed acctOf leafName parentPath checkFolderName renamePaths loadFolders renderFolders saveSettings loadList cleanHtml inlineImages hideReaderForCompose openSettings imagesLeft hist history showUndo undoOrRedo
+// uses: $ api compose state run status plural pushUndo setFlagRows moveRows current rowIsDraft inTurn folderType folderName folderByType subfolders isHidden managed acctOf leafName parentPath checkFolderName renamePaths loadFolders renderFolders saveSettings loadList cleanHtml inlineImages hideReaderForCompose openSettings imagesLeft hist history showUndo undoOrRedo
 // watches: setFlagRows moveRows inTurn startCompose editDraft createFolderIn renameFolderAsk run
 {
   const ids = failed => (failed || []).map(f => String(f?.id ?? f));
@@ -24,8 +24,11 @@
   }
 
   // To a folder: as doMove. A message moved to Trash is in Trash; nothing here goes the way a
-  // message is deleted for good.
+  // message is deleted for good. A draft goes to Trash only, as in the app, where it is not
+  // archived, moved or marked as spam: with one among the messages nothing is moved.
   async function move(given, dest) {
+    const drafts = folderType(dest) === "TRASH" ? [] : current(given).filter(rowIsDraft).map(m => m.id);
+    if (drafts.length) throw new Error(`A draft is not moved, archived or marked as spam; to delete one, move it to trash. Nothing was moved. ${drafts.length === 1 ? "The draft" : "The drafts"}: ${drafts.join(", ")}.`);
     const there = current(given).filter(m => m.folder?.id === dest.id).map(m => m.id);
     const c = await moveRows(given, dest);
     if (!c) return { folder: String(dest.id), moved: [], failed: [], already: there };
