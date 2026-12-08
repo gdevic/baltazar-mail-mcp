@@ -17,7 +17,7 @@
   async function setFlag(given, flag, value) {
     const isRead = flag === "read";
     const c = await setFlagRows(given, flag, value);
-    status(`AI: ${isRead ? `marked ${plural(c.done.length, "message")} ${value ? "read" : "unread"}` : `${value ? "starred" : "unstarred"} ${plural(c.done.length, "message")}`}`, c.ms);
+    status(`AI: ${isRead ? `marked ${plural(c.done.length, "message")} ${value ? "read" : "unread"}` : `${value ? "starred" : "unstarred"} ${plural(c.done.length, "message")}`}`, { ms: c.ms });
     if (c.done.length) pushUndo({ label: `AI: ${c.about(isRead ? "mark" : value ? "star" : "unstar", isRead ? (value ? " read" : " unread") : "")}`,
       count: c.done.length, touches: c.touches, undo: c.undo, redo: c.redo });
     return { changed: c.ok, failed: ids(c.failed) };
@@ -30,7 +30,7 @@
     const c = await moveRows(given, dest);
     if (!c) return { folder: String(dest.id), moved: [], failed: [], already: there };
     const where = folderName(dest).split("/").pop();
-    status(`AI: moved ${plural(c.moved, "message")} to ${where}`, c.ms);
+    status(`AI: moved ${plural(c.moved, "message")} to ${where}`, { ms: c.ms });
     if (c.moved) pushUndo({ label: `AI: ${c.about("move", ` to ${where}`)}`, reopen: c.reopen, count: c.moved, touches: c.touches, undo: c.undo, redo: c.redo });
     return { folder: String(dest.id), moved: c.ok, failed: ids(c.failed), already: there };
   }
