@@ -64,14 +64,18 @@ async function suite(provider) {
     await page.waitForSelector("#mcp-mark", { timeout: 5000 });
     expect(await mark() === "off: AI access: off" && await page.locator("#top #mcp-mark").isVisible(), "the header says that this copy has AI access, and that it is off: " + await mark());
     await page.click("#mcp-mark");
-    // whether Settings are scrolled to their end, what has the focus, and whether that is in view
-    const where = () => {
+    // whether Settings are scrolled to their end, what has the focus, and whether that is in view;
+    // given what is wanted, whether that is it
+    const where = want => {
       const b = document.getElementById("settings-box"), f = document.activeElement, box = b.getBoundingClientRect(), r = f.getBoundingClientRect();
-      return `${(b.scrollTop + b.clientHeight) >= (b.scrollHeight - 1)} ${f.id} ${r.height > 0 && r.top >= box.top && r.bottom <= box.bottom}`;
+      const now = `${(b.scrollTop + b.clientHeight) >= (b.scrollHeight - 1)} ${f.id} ${r.height > 0 && r.top >= box.top && r.bottom <= box.bottom}`;
+      return want === undefined ? now : now === want;
     };
     const atEnd = () => page.evaluate(where);
-    // Settings go on filling for a moment after they open: the end is in view once they have
-    const settles = want => page.waitForFunction(`(${where})() === ${JSON.stringify(want)}`, null, { timeout: 5000 }).catch(() => {});
+    // Settings go on filling for a moment after they open: the end is in view once they have. The
+    // test is a function: Playwright evaluates a string again on each poll after the first, which
+    // the page's Content Security Policy refuses (no unsafe-eval), and a function only once.
+    const settles = want => page.waitForFunction(where, want, { timeout: 5000 }).catch(() => {});
     await settles("true mcp-on true");
     await page.waitForTimeout(900);
     expect(await page.locator("#settings").isVisible() && await atEnd() === "true mcp-on true", "a click on the marker opens Settings at their end, where AI access is, with its switch in view and focused while it is off: " + await atEnd());
