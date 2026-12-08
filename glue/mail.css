@@ -37,6 +37,10 @@
 #mcp-tint { flex: none; display: flex; align-items: center; gap: 8px; padding: 3px 12px; background: var(--bg2); color: var(--fg2); border-bottom: 1px solid var(--line); font-size: calc(12 * var(--fu)); }
 #mcp-tint i { flex: none; width: 22px; height: 12px; border: 1px solid var(--line); border-radius: 2px; background: linear-gradient(rgba(92, 124, 250, .17), rgba(92, 124, 250, .17)), #fff; }
 #mcp-tint button { margin-left: 4px; font-size: calc(12 * var(--fu)); }
+/* A highlight paints no picture: one an assistant put in is framed in the tint's colour instead,
+   and a file it attached is tinted in the Attached row. */
+#c-editor img.mcp-added { outline: 3px solid rgba(92, 124, 250, .5); outline-offset: 1px; }
+.c-file.mcp-added { background: rgba(92, 124, 250, .17); border-color: rgba(92, 124, 250, .6); }
 /* A rule an assistant made or changed: a mark on its row, and a line above its sentence (glue/ruleview.js). */
 .ru-ai { display: inline-block; margin-right: 6px; padding: 0 4px; border-radius: 3px; background: rgba(92, 124, 250, .22); color: var(--fg); font-size: calc(10 * var(--fu)); font-weight: 600; vertical-align: 1px; }
 .ru-by { padding: 4px 8px; border-left: 3px solid rgba(92, 124, 250, .8); background: rgba(92, 124, 250, .1); font-size: calc(12 * var(--fu)); }

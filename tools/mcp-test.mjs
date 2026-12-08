@@ -7,7 +7,8 @@
 // the server ends with its input; then the commands a person runs (setup, status, remove) against
 // a stand-in for Claude Code's command line, and two mailboxes that pair each by its own saved
 // code. A call that needs more of the page's side than a tab has is refused, and the tab is not
-// asked. No tool may send mail or delete it for good.
+// asked. A file given for a draft is read by its full path and handed to the tab, and the folder
+// of the pairing codes is never read. No tool may send mail or delete it for good.
 // node tools/mcp-test.mjs
 import { spawn, spawnSync } from "node:child_process";
 import os from "node:os";
@@ -265,13 +266,39 @@ let mine = await tab(ops);
     "with several drafts the server says to ask the user which, in its own words before what is marked as mail: " + several.text.slice(0, 160));
   const added = await first.call("draft_message", { account: "gmail", mode: "continue", after: "a line", body: "x" });
   ok(!added.error && added.value.id === "D9" && !added.text.startsWith("Mail data"), "and an answer that holds no mail is not marked as mail: " + added.text);
-  const swapped = await first.call("draft_message", { account: "gmail", mode: "replace", selection: "0123456789ab", edits: [{ find: "a word", with: "another" }] });
+  const swapped = await first.call("draft_message", { account: "gmail", mode: "edit", edits: [{ find: "a word", with: "another" }] });
   ok(swapped.error && /older copy of Baltazar Mail's AI access/.test(swapped.text), "what needs more than this tab's copy of the page has is still refused: " + swapped.text);
   const r = await first.call("list_folders");
   ok(r.error && /Several mailboxes/.test(r.text) && /me@gmail.example \(gmail\)/.test(r.text), "with two mailboxes a call must say which: " + r.text);
   ok(JSON.parse((await first.call("list_folders", { account: "gmail" })).text)[0].id === "INBOX" && JSON.parse((await first.call("list_folders", { account: "me@example.com" })).text)[0].id === "1", "and each answers for itself");
   await other.stop();
   ok(await until(async () => !(await first.call("list_folders")).error, 25000), "a tab that is gone stops counting");
+}
+
+// ---------- files given for a draft: read by the server where the assistant names them ----------
+{
+  const got = [];
+  const newest = await tab({ draft: async args => { got.push(args); return { id: "D4", opened: true }; } }, { account: "four@gmail.example", provider: "gmail", level: 4 });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "baltazar-mcp-given-")), notes = path.join(dir, "notes.txt"), shot = path.join(dir, "shot.PNG");
+  fs.writeFileSync(notes, "Some notes.\n"); fs.writeFileSync(shot, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  const sent = await first.call("draft_message", { account: "gmail", mode: "edit", attach: [notes], html: true, pictures: [shot], edits: [{ find: "a word", with: '<img src="shot.PNG">' }] });
+  const a = got.at(-1) || {};
+  ok(!sent.error && a.attach?.[0]?.name === "notes.txt" && a.attach[0].type === "text/plain" && Buffer.from(a.attach[0].data, "base64").toString() === "Some notes.\n" && a.pictures?.[0]?.name === "shot.PNG" && a.pictures[0].type === "image/png" && a.edits?.length === 1,
+    "files given by their full paths reach the tab with their names, types and bytes: " + JSON.stringify(a).slice(0, 200));
+  const asked = got.length;
+  const relative = await first.call("draft_message", { account: "gmail", mode: "edit", attach: ["notes.txt"] });
+  const missing = await first.call("draft_message", { account: "gmail", mode: "edit", attach: [path.join(dir, "gone.txt")] });
+  const folder = await first.call("draft_message", { account: "gmail", mode: "edit", attach: [dir] });
+  fs.mkdirSync(path.dirname(SAVED), { recursive: true });
+  const near = path.join(path.dirname(SAVED), "near-the-codes.txt");
+  fs.writeFileSync(near, "x");
+  const codes = await first.call("draft_message", { account: "gmail", mode: "edit", attach: [near] });
+  fs.rmSync(near);
+  ok(relative.error && /not a full path/.test(relative.text) && missing.error && /no file at/.test(missing.text) && folder.error && /not a file/.test(folder.text) && codes.error && /pairing codes/.test(codes.text) && got.length === asked,
+    "a path that is not full, a file that is not there, a folder and the folder of the pairing codes are refused, and the tab is not asked: " + [relative.text, missing.text, folder.text, codes.text].map(t => t.slice(0, 50)).join(" | "));
+  fs.rmSync(dir, { recursive: true, force: true });
+  await newest.stop();
+  ok(await until(async () => !(await first.call("list_folders")).error, 25000), "and that tab, gone, stops counting");
 }
 
 // ---------- a second server relays, then takes the port ----------

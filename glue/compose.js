@@ -1,30 +1,33 @@
 // ---------- AI access ----------
 // Appended to the app's compose.js by this repository's build (tools/build.js): it stands inside
 // that module and uses its functions by name, and the app's own source has none of it. It hands
-// mcp.js the composer's conversion of HTML to plain text, and what an assistant's draft needs of
-// the open composer: to put its recipients, subject and text into a message it opened, to read
-// the message the user is writing, to add text to it and to correct or rewrite what the user
-// selected in it, and to save to Drafts. Nothing here sends a message or discards one.
-// uses: $ draft dirty fields editorSafe toText saveNow splitQuote CARET_HOLD
-// watches: openNow saveNow
+// mcp.js the composer's conversion of HTML to plain text, the choices its toolbar offers, and
+// what an assistant's draft needs of the open composer: to put its recipients, subject and text
+// into a message it opened, to read the message the user is writing, to add to it, to change the
+// user's own text in it anywhere, to attach files and take attachments off, and to save to
+// Drafts. The signature and a quoted or forwarded message are never changed here. Nothing here
+// sends a message or discards one.
+// uses: $ api draft dirty fields accounts editorSafe toText saveNow splitQuote CARET_HOLD withFiles renderFiles carried FORE BACK fontEntry
+// watches: openNow saveNow renderFiles extractInline
 {
-  // ---------- where an assistant's text goes in the message the user is writing ----------
-  // Into the user's own text, as lines of its own, after a line of it: the one the caret is in,
-  // or the one the assistant names. Never into the signature, a forwarded message or the words
-  // of a quoted original, which would then read as someone else's; a caret inside a quoted
-  // original splits the quote there, as Enter splits it, and the text stands between its parts.
+  // ---------- whose text is whose ----------
+  // An assistant's text goes into the user's own text, and changes only that: never the
+  // signature, a forwarded message or the words of a quoted original, which would then read as
+  // someone else's; a caret inside a quoted original splits the quote there, as Enter splits it,
+  // and added text stands between its parts.
   //
   // A draft that was saved and opened again is not as the composer first made it: each save put
   // the whole message into one more block, and the provider may have renamed the classes that
   // tell the signature and the quoted original. So nothing here rests on those names alone. A
   // line is found from the page as it is laid out: text runs on to a line break or to the next
   // block. A quoted original is told by the rule down its left side, which openNow gives it and
-  // an indent the user made lacks, and a forwarded message by the line openNow puts above it.
+  // an indent lacks, and a forwarded message by the line openNow puts above it.
   const FORWARDED = "---------- Forwarded message ----------";
   const plain = s => s.replaceAll(CARET_HOLD, "").replace(/\s+/g, " ").trim();
   const blank = n => n.nodeType === 3 ? !n.data.trim() : n.nodeType !== 1 || (!n.textContent.trim() && !n.matches("img, hr, table") && !n.querySelector("img, hr, table"));
   const blocky = n => n.nodeType === 1 && /^(block|list-item|table|flex|grid)/.test(getComputedStyle(n).display);
   const isQuote = b => !!b.closest(".ymq") || b.style.borderLeftStyle === "solid";
+  const BLOCKS = "div, p, ul, ol, li, table, blockquote, pre, h1, h2, h3, h4, hr";
   // The nodes an assistant put into a message, so that what it adds next at the same place
   // follows them.
   const added = new WeakSet();
@@ -69,12 +72,34 @@
     return { signature, forward, quoteOf, blockOf, introduces, own, shows, lineEnd };
   }
 
-  // [parent, next]: the text goes into parent, before next (at its end when there is none).
-  // want: the words that name the line to write after, or null for the line the caret is in.
-  // Throws, and changes nothing, when the words name no line of the user's own, or several.
+  // Where the user's own text ends, as [parent, next]: before the signature, the forwarded
+  // message or the first quoted original, whichever comes first, and before the empty lines
+  // above it; at the end of a message that has none. A quoted original is taken with the line
+  // that introduces it and with each block that holds nothing else before it.
+  function ownEnd(ed) {
+    const { signature, forward } = parts(ed);
+    let quoted = [...ed.querySelectorAll("blockquote")].find(b => isQuote(b) && !forward?.contains(b)) || null;
+    while (quoted && quoted.parentNode !== ed) {
+      const all = [...quoted.parentNode.childNodes], before = all.slice(0, all.indexOf(quoted)).filter(n => !blank(n));
+      if (before.length > 1 || (before.length === 1 && !/wrote:\s*$/.test(before[0].textContent))) break;
+      quoted = quoted.parentNode;
+    }
+    const mark = [signature, forward, quoted].filter(Boolean).reduce((a, b) => (!a || (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_PRECEDING)) ? b : a, null);
+    let next = mark;
+    const parent = mark ? mark.parentNode : ed;
+    for (let before; (before = next ? next.previousSibling : parent.lastChild) && blank(before);) next = before;
+    return [parent, next];
+  }
+
+  // ---------- where added text goes ----------
+  // As lines of their own, after a line of the user's own text: the one the caret is in, or the
+  // one the assistant names. [parent, next]: the text goes into parent, before next (at its end
+  // when there is none). want: the words that name the line to write after, or null for the line
+  // the caret is in. Throws, and changes nothing, when the words name no line of the user's own,
+  // or several.
   function spot(ed, want) {
     const said = (want || "").slice(0, 80);
-    const { signature, forward, quoteOf, blockOf, introduces, own, shows, lineEnd } = parts(ed);
+    const { forward, quoteOf, blockOf, introduces, own, shows, lineEnd } = parts(ed);
     const place = end => { let next = end.next; while (next && added.has(next)) next = next.nextSibling; return [end.parent, next]; };
 
     if (want != null) {
@@ -124,28 +149,208 @@
       }
       if (!introduces(blockOf(node))) return place(lineEnd(node));
     }
-    // Elsewhere: after the user's own text, which is before the signature, the forwarded
-    // message or the first quoted original, whichever comes first, and before the empty lines
-    // above it; at the end of a message that has none. A quoted original is taken with the line
-    // that introduces it and with each block that holds nothing else before it.
-    let quoted = [...ed.querySelectorAll("blockquote")].find(b => isQuote(b) && !forward?.contains(b)) || null;
-    while (quoted && quoted.parentNode !== ed) {
-      const all = [...quoted.parentNode.childNodes], before = all.slice(0, all.indexOf(quoted)).filter(n => !blank(n));
-      if (before.length > 1 || (before.length === 1 && !/wrote:\s*$/.test(before[0].textContent))) break;
-      quoted = quoted.parentNode;
-    }
-    const mark = [signature, forward, quoted].filter(Boolean).reduce((a, b) => (!a || (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_PRECEDING)) ? b : a, null);
-    let next = mark;
-    const parent = mark ? mark.parentNode : ed;
-    for (let before; (before = next ? next.previousSibling : parent.lastChild) && blank(before);) next = before;
-    return [parent, next];
+    // elsewhere: after the user's own text
+    return ownEnd(ed);
   }
 
-  // ---------- what an assistant wrote can be taken out again ----------
-  // undo and redo, for the message the text was put into and while that is the one being written
-  // (alive); each saves as the composer's own autosave does. range answers the range of the
-  // editor that holds the text now, or null when none of it is there (or the message is written
-  // as plain text).
+  // ---------- the user's own text, as an assistant names words in it ----------
+  // The user's own text as read_composer gives it, in one string (text), with the place on the
+  // page of each of its characters (at). Each line's words stand in order, and each run of
+  // spaces and line breaks, and the break between two lines, is one space. A list's item begins
+  // with the mark plain text gives it ("• ", "1. "), which is no place of the page (null). A
+  // picture is its marker (picture), whose first character stands for the place before the
+  // picture and whose last for the place after it. What is not the user's own, or is not shown,
+  // is a character no words have (BAR), so that no words can be named across it.
+  const BAR = "\u0000";
+  function ownText(ed, picture) {
+    const { own, shows, lineEnd } = parts(ed);
+    let text = "", line = null;
+    const at = [], items = new Set();
+    const put = (s, where) => { for (let i = 0; i < s.length; i++) { text += s[i]; at.push(typeof where === "function" ? where(i) : where); } };
+    const space = where => { if (text && !text.endsWith(" ") && !text.endsWith(BAR)) put(" ", where); };
+    const bar = () => { if (!text.endsWith(BAR)) put(BAR, null); line = null; };
+    for (let walk = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT), n; (n = walk.nextNode());) {
+      const img = n.localName === "img";
+      if (n.nodeType === 1 && !img) { if (n.localName === "br" && line) space(null); continue; }
+      if (!img && !n.data.length) continue;
+      const el = img ? n : n.parentElement;
+      if (!own(n) || !shows(el)) { if (img || n.data.trim()) bar(); continue; }
+      const end = lineEnd(n).last;
+      if (line && end !== line) space(null);
+      line = end;
+      const li = el.closest("li");
+      if (li && ed.contains(li) && !items.has(li)) {
+        items.add(li);
+        space(null);
+        const list = li.parentElement;
+        put(list?.localName === "ol" ? `${[...list.children].filter(c => c.localName === "li").indexOf(li) + 1}. ` : "• ", null);
+      }
+      if (img) {
+        const said = picture(n);
+        put(said, i => ({ img: n, first: i === 0, last: i === said.length - 1 }));
+        continue;
+      }
+      for (let i = 0; i < n.data.length; i++) {
+        const ch = n.data[i];
+        if (ch === CARET_HOLD) continue;
+        if (/\s/.test(ch)) space({ node: n, offset: i }); else put(ch, { node: n, offset: i });
+      }
+    }
+    return { text, at };
+  }
+  // The range of the page that the characters from up to to stand for, or null where it begins or
+  // ends in a mark that is no place of the page, or inside a picture's marker.
+  function rangeAt({ at }, from, to) {
+    const a = at[from], b = at[to - 1];
+    if (!a || !b || (a.img && !a.first) || (b.img && !b.last)) return null;
+    const r = document.createRange();
+    if (a.img) r.setStartBefore(a.img); else r.setStart(a.node, a.offset);
+    if (b.img) r.setEndAfter(b.img); else r.setEnd(b.node, b.offset + 1);
+    return r;
+  }
+  // The same of a message written as plain text, by the box's own lines: a quoted line (">"),
+  // the line that introduces a quote, a forwarded message and the signature (the account's, as
+  // openNow put it) are not the user's own; mine tells, character by character, what is. Each
+  // character's place is its index in the box.
+  function ownBoxText(value) {
+    const mine = new Array(value.length).fill(true), lines = value.split("\n");
+    let from = 0;
+    for (const [i, l] of lines.entries()) {
+      if (l.startsWith(">") || (/wrote:\s*$/.test(l) && lines[i + 1]?.startsWith(">"))) mine.fill(false, from, from + l.length);
+      from += l.length + 1;
+    }
+    const forward = value.indexOf(FORWARDED);
+    if (forward >= 0) mine.fill(false, forward);
+    const acct = accounts.find(a => a.email === $("c-from").value) || accounts[0], sig = acct?.signatureActive && acct.signature ? toText(acct.signature) : "";
+    if (sig) {
+      const ends = mine.indexOf(false), at = (ends < 0 ? value : value.slice(0, ends)).lastIndexOf(sig);
+      if (at >= 0) mine.fill(false, at, at + sig.length);
+    }
+    let text = "";
+    const at = [];
+    for (let i = 0; i < value.length; i++) {
+      const ch = value[i];
+      if (!mine[i]) { if (!text.endsWith(BAR)) { text += BAR; at.push(null); } continue; }
+      if (/\s/.test(ch)) { if (text && !text.endsWith(" ") && !text.endsWith(BAR)) { text += " "; at.push(i); } continue; }
+      text += ch; at.push(i);
+    }
+    return { text, at, mine };
+  }
+
+  // Where each edit's words stand in the text (from, to): all of them found before any is made.
+  // Each must stand there exactly once, and no two may meet. whole: the message's text, to tell
+  // words that are only in what is not the user's own.
+  const quoted = s => `"${plain(s).slice(0, 60)}"`;
+  function locate(model, edits, whole) {
+    const found = [];
+    for (const e of edits) {
+      const want = plain(e.find), hits = [];
+      for (let i = model.text.indexOf(want); i >= 0 && hits.length < 2; i = model.text.indexOf(want, i + 1)) hits.push(i);
+      if (hits.length > 1) throw new Error(`${quoted(want)} stands more than once in what the user wrote, so nothing was changed. Give more of the words around the place that is meant.`);
+      if (!hits.length) {
+        throw new Error(plain(whole).includes(want) ? `${quoted(want)} is in the signature or in a quoted or forwarded message, which are not changed, so nothing was changed. Name words of what the user wrote.`
+          : `What the user wrote has no ${quoted(want)}, so nothing was changed. read_composer shows the message as it is; name the words as they stand there.`);
+      }
+      found.push({ from: hits[0], to: hits[0] + want.length, e, want });
+    }
+    found.sort((x, y) => x.from - y.from);
+    for (const [i, f] of found.entries()) if (i && f.from < found[i - 1].to) throw new Error(`The edit for ${quoted(f.want)} meets another edit, so nothing was changed. Give each place once.`);
+    return found;
+  }
+
+  // ---------- what stands somewhere gives way to what the assistant wrote ----------
+  // What range holds gives way to made, a fragment of HTML already cleaned, which may be empty.
+  // Words within one line give way within it to what is of one line too. Otherwise the lines
+  // range reaches into are replaced as lines: what of the first and of the last is outside it
+  // stays, and joins the first and the last line written where those are plain lines. Answers
+  // the nodes written (for the tint and for showing them as typed), range (the range that holds
+  // them now, or null), and turn, one step for both ways: what stands there now gives way to
+  // what stood there before.
+  function putOver(ed, range, made) {
+    const { blockOf } = parts(ed);
+    const standing = nodes => nodes.filter(n => n.isConnected && ed.contains(n));
+    // where nothing is written, an empty text holds the place, for putting back what stood there
+    const holding = () => [document.createTextNode("")];
+    let written, inside, outside;
+    if (!made.querySelector(BLOCKS) && blockOf(range.startContainer) === blockOf(range.endContainer)) {
+      written = [...made.childNodes];
+      outside = [...range.extractContents().childNodes];
+      inside = written.length ? written.slice() : holding();
+      for (const n of [...inside].reverse()) range.insertNode(n);
+    } else {
+      // words of one line, in place of several lines, are a line of their own, which joins the
+      // lines around it as any plain line does
+      if (!made.querySelector(BLOCKS) && (made.textContent.trim() || made.querySelector("img"))) {
+        const line = document.createElement("div");
+        line.append(...made.childNodes);
+        made.append(line);
+      }
+      const fresh = [...made.childNodes].filter(n => n.nodeType === 1 || n.data.trim());
+      written = fresh.slice();
+      // The block that holds the lines side by side: not a line itself, nor the inside of a list
+      // or a table.
+      const isLine = n => blocky(n) && ![...n.children].some(blocky);
+      let holder = range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement;
+      while (holder !== ed && (!blocky(holder) || isLine(holder) || holder.matches("ul, ol, li, table, thead, tbody, tr, td, th"))) holder = holder.parentElement;
+      const childOf = n => { while (n.parentNode !== holder) n = n.parentNode; return n; };
+      const first = childOf(range.startContainer), last = childOf(range.endContainer);
+      // What of the first and of the last is outside the range, as copies: before it, and after it.
+      const head = document.createRange(), tail = document.createRange();
+      head.setStartBefore(first); head.setEnd(range.startContainer, range.startOffset);
+      tail.setStart(range.endContainer, range.endOffset); tail.setEndAfter(last);
+      const lead = [...head.cloneContents().childNodes].filter(n => !blank(n)), trail = [...tail.cloneContents().childNodes].filter(n => !blank(n));
+      // A plain line takes the words that go on in it: told by its tag here, since what is not
+      // in the page yet has no layout to tell it by.
+      const plainLine = n => n?.nodeType === 1 && /^(div|p)$/.test(n.localName) && !n.querySelector(BLOCKS);
+      const before = lead.at(-1), after = trail[0];
+      if (plainLine(before) && plainLine(fresh[0])) {
+        const words = [...fresh[0].childNodes];
+        before.append(...words);
+        written.splice(0, 1, ...words);
+        fresh.shift();
+      }
+      if (plainLine(after) && plainLine(fresh.at(-1))) {
+        const line = fresh.at(-1), words = [...line.childNodes];
+        line.append(...after.childNodes);
+        written.splice(written.indexOf(line), 1, ...words);
+        trail.shift();
+      } else if (plainLine(after) && !fresh.length && plainLine(before)) { before.append(...after.childNodes); trail.shift(); }
+      outside = [];
+      for (let n = first; n; n = n.nextSibling) { outside.push(n); if (n === last) break; }
+      inside = [...lead, ...fresh, ...trail];
+      if (!inside.length) inside = holding();
+      const next = last.nextSibling;
+      for (const n of outside) n.remove();
+      for (const n of inside) holder.insertBefore(n, next);
+    }
+    const rangeOf = () => {
+      const now = standing(written);
+      if (!now.length) return null;
+      const r = document.createRange();
+      r.setStartBefore(now[0]); r.setEndAfter(now.at(-1));
+      return r;
+    };
+    const turn = () => {
+      const there = standing(inside);
+      if (!there.length) throw new Error("What the assistant put there is no longer in the message.");
+      for (const n of outside) there[0].parentNode.insertBefore(n, there[0]);
+      for (const n of there) n.remove();
+      [inside, outside] = [outside, there];
+    };
+    return { written, range: rangeOf, turn };
+  }
+  const rangeOver = nodes => {
+    if (!nodes.length) return null;
+    const r = document.createRange();
+    r.setStartBefore(nodes[0]); r.setEndAfter(nodes.at(-1));
+    return r;
+  };
+
+  // ---------- what an assistant did can be taken back ----------
+  // undo and redo, for the message the change was made in and while that is the one being
+  // written (alive); each saves as the composer's own autosave does. back and again are the
+  // changes themselves, for together. range answers the range of the editor that holds what was
+  // written now, or null when none of it is there (or the message is written as plain text).
   function steps(back, again, range = () => null) {
     const mine = draft, wasHtml = !!draft.html;
     const alive = () => draft === mine;
@@ -156,8 +361,10 @@
       dirty = true;
       await saveNow(true, { tick: true });
     };
-    return { undo: step(back), redo: step(again), alive, range };
+    return { undo: step(back), redo: step(again), alive, range, back, again };
   }
+  // Several changes of one command as one step: taken back the last first.
+  const together = list => steps(() => { for (const p of [...list].reverse()) p.back(); }, () => { for (const p of list) p.again(); });
   // For lines put into the editor. Taken back: the lines still in the message leave it, with
   // whatever the user has changed in them since, and where they stood is kept for putting them
   // back. A quote that was split for them stays split.
@@ -174,13 +381,7 @@
       if (!to?.isConnected || !ed.contains(to)) throw new Error("The place it was written at is no longer in the message.");
       const at = behind?.parentNode === to ? behind : before?.parentNode === to ? before.nextSibling : null;
       for (const n of taken) to.insertBefore(n, at);
-    }, () => {
-      const now = there();
-      if (!now.length) return null;
-      const range = document.createRange();
-      range.setStartBefore(now[0]); range.setEndAfter(now.at(-1));
-      return range;
-    });
+    }, () => rangeOver(there()));
   }
   // For text put into the plain text box at a place. Taken back where it is found: at its place,
   // or wherever it stands alone once the user has written above it.
@@ -192,9 +393,45 @@
       box.setRangeText("", at, at + put.length, "preserve");
     }, () => { at = Math.min(at, box.value.length); box.setRangeText(put, at, at, "preserve"); });
   }
+  // For the box's whole text: what it holds now gives way to what it held, while it is unchanged.
+  function boxTurned(box, was) {
+    let now = box.value, other = was;
+    const turn = () => {
+      if (box.value !== now) throw new Error("The message has been changed since, so it was left as it is.");
+      box.value = other;
+      [now, other] = [other, now];
+    };
+    return steps(turn, turn);
+  }
+
+  // ---------- attachments ----------
+  // The files an assistant attached, which the Attached row marks as the text it wrote is
+  // tinted, until the user saves the message. The row is drawn anew by renderFiles at each
+  // change, and marked again each time.
+  const aiFiles = new Set();
+  const markFiles = () => { for (const a of $("c-filelist").querySelectorAll("a[data-i]")) a.parentElement.classList.toggle("mcp-added", aiFiles.has(draft?.files[Number(a.dataset.i)])); };
+  new MutationObserver(markFiles).observe($("c-filelist"), { childList: true });
+  // The attachments that names name, each found once among the files attached and the
+  // attachments a forward carries; and whether what is added (bytes more) fits the message.
+  function attachmentsNamed(names) {
+    return names.map(name => {
+      const all = [...draft.files.filter(f => f.name === name).map(f => ["files", f, f.size]), ...draft.refs.filter(r => r.filename === name).map(r => ["refs", r, r.size || 0])];
+      if (all.length !== 1) throw new Error(all.length ? `More than one attachment is named "${name.slice(0, 80)}", so nothing was changed. The user can take off the one they mean in the mail tab.` : `The message has no attachment named "${name.slice(0, 80)}", so nothing was changed. read_composer lists its attachments.`);
+      return all[0];
+    });
+  }
+  function room({ bytes = 0, remove = [] }) {
+    const freed = attachmentsNamed(remove).reduce((s, [, , size]) => s + size, 0), limit = api.LIMITS.messageBytes;
+    if (carried() - freed + bytes > limit) throw new Error(`A message carries at most ${Math.round(limit / 1048576)} MB of attachments and pictures, and this would take it over, so nothing was changed.`);
+  }
 
   import("./mcp.js").then(m => m.composer({
     toText,
+    // What the toolbar offers, which is what an assistant's HTML may use: the colours of its
+    // palettes, its sizes, and the entry of its list for a font (null for a font not there).
+    toolbar: { fore: FORE, back: BACK, sizes: () => [...$("c-size").options].map(o => Number(o.value)).filter(Boolean), font: fontEntry },
+    formatted: () => !!draft?.html,
+    together,
     // What the assistant wrote goes on top, above the signature and the quoted original the
     // composer opened with. Recipients given replace those it worked out; html is cleaned as
     // anything put into the editor is. Answers as add does; with no text to put in, wrote is null
@@ -216,10 +453,8 @@
       const nodes = [...made.content.childNodes];
       ed.insertBefore(made.content, ed.firstChild);
       for (const n of nodes) added.add(n);
-      if (!nodes.some(n => n.textContent.trim())) return { wrote: null };
-      const wrote = document.createRange();
-      wrote.setStartBefore(nodes[0]); wrote.setEndAfter(nodes.at(-1));
-      return { wrote, ...linesPut(ed, nodes) };
+      if (!nodes.some(n => n.textContent.trim() || n.nodeType === 1 && (n.matches("img") || n.querySelector("img")))) return { wrote: null };
+      return { wrote: rangeOver(nodes), ...linesPut(ed, nodes) };
     },
     // What the assistant wrote goes into the message the user is writing (see spot, above, for
     // where), and nothing else of the message changes: the user's own text, the recipients and
@@ -241,10 +476,8 @@
         const [parent, next] = spot(ed, want);
         parent.insertBefore(made.content, next);
         for (const n of nodes) added.add(n);
-        const wrote = document.createRange();
-        wrote.setStartBefore(nodes[0]); wrote.setEndAfter(nodes.at(-1));
         dirty = true;
-        return { wrote, ...linesPut(ed, nodes) };
+        return { wrote: rangeOver(nodes), ...linesPut(ed, nodes) };
       }
       const box = $("c-text"), value = box.value;
       let at, put;
@@ -266,247 +499,136 @@
       dirty = true;
       return { wrote: null, ...textPut(box, at, put) };
     },
-    // What the user has selected in the message being written is corrected in place, and nothing
-    // outside the selection is. Each edit names words of the selection (find) and what is to
-    // stand in their place (with), and any number of them go in at once, so that a selection of
-    // several paragraphs, or of the whole message, is corrected by one request. The paragraphs,
-    // and the formatting around what is replaced, stay as they are, since each edit lies within
-    // one paragraph and changes only the words it names.
-    // The selection is the user's word for what may change: whatever of the message is in it
-    // can be named, a quoted or forwarded message and the signature too, where they are shown.
-    // An edit's words must stand exactly once in the selection, with spaces and line breaks in
-    // them counting as one space, and no two edits may meet. All the edits are found before any
-    // is made: where one cannot be, nothing is changed, and the error says which and why. What
-    // goes in is plain text, a line break in it a line break.
-    // Answers how many were made (made), the ranges that hold what was put in (ranges), and what
-    // steps answers: undo puts back the words that stood there, all of them.
-    replace(edits) {
-      const said = s => `"${plain(s).slice(0, 60)}"`;
-      const pattern = s => new RegExp(plain(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+"), "g");
-      const nothing = () => new Error("Nothing is selected in the text of the message being written. Ask the user to select what is to be changed.");
-      const none = s => new Error(`What the user has selected has no ${said(s)} within one paragraph, so nothing was changed. read_composer shows the selection as it is; name fewer words, as they stand there.`);
-      const several = s => new Error(`${said(s)} stands more than once in what the user has selected, so nothing was changed. Give more of the words around the place that is meant.`);
-      const meet = s => new Error(`The edit for ${said(s)} meets another edit, so nothing was changed. Give each place once.`);
+    // The user's own text in the message being written is changed wherever the edits say, with
+    // no need of a selection, and nothing else of the message is: not the signature, nor a
+    // quoted or forwarded message. Each edit names words of the user's own text (find) and what
+    // is to stand in their place: html, cleaned HTML for the editor, and text, the same as plain
+    // text for the box. The words may run over any number of lines and paragraphs, and spaces and
+    // line breaks in them count as one space; a picture is named by its marker (picture: the
+    // marker of a picture element, as read_composer shows it). Each must stand exactly once in
+    // the user's own text, and no two edits may meet. All are found before any is made: where one
+    // cannot be, nothing is changed, and the error says which and why. What goes in may be empty,
+    // which takes the words out.
+    // The edits are made from the last to the first, and the text read again before each: what
+    // comes before an edit is as it was, so each is still where it was found. Answers how many
+    // were made (made), the ranges that hold what was put in (ranges), and what steps answers:
+    // undo puts back all that stood there.
+    edit(edits, picture) {
       if (!draft.html) {
-        // By the box's own lines, as far as the selection reaches into each.
-        const box = $("c-text"), was = box.value, first = box.selectionStart ?? 0, last = box.selectionEnd ?? 0, found = [];
-        if (last <= first) throw nothing();
-        for (const { find, with: put } of edits) {
-          const hits = [];
-          let from = 0;
-          for (const line of was.split("\n")) {
-            const a = Math.max(from, first), b = Math.min(from + line.length, last);
-            if (b > a) for (const m of was.slice(a, b).matchAll(pattern(find))) hits.push([a + m.index, a + m.index + m[0].length]);
-            from += line.length + 1;
-          }
-          if (hits.length !== 1) throw hits.length ? several(find) : none(find);
-          found.push([...hits[0], put, find]);
-        }
-        found.sort((a, b) => a[0] - b[0]);
-        for (const [i, [start, , , find]] of found.entries()) if (i && start < found[i - 1][1]) throw meet(find);
+        const box = $("c-text"), was = box.value, model = ownBoxText(was), found = locate(model, edits, was);
         let now = was;
-        for (const [start, end, put] of [...found].reverse()) now = now.slice(0, start) + put + now.slice(end);
+        for (const f of [...found].reverse()) now = now.slice(0, model.at[f.from]) + f.e.text + now.slice(model.at[f.to - 1] + 1);
         box.value = now;
         dirty = true;
-        // one step for both ways: the text as it stands gives way to the text as it stood
-        let other = was;
-        const turn = () => {
-          if (box.value !== now) throw new Error("The message has been changed since, so it was left as it is.");
-          box.value = other;
-          [now, other] = [other, now];
-        };
-        return { made: found.length, ...steps(turn, turn), ranges: () => [] };
+        return { made: found.length, ...boxTurned(box, was), ranges: () => [] };
       }
-      // The text within the selection, by its lines: each line with the pieces of text that make
-      // it up there, a piece being a text node and the part of it that is selected.
-      const ed = $("c-editor"), sel = getSelection(), chosen = sel.rangeCount ? sel.getRangeAt(0) : null;
-      if (!chosen || chosen.collapsed || !ed.contains(chosen.commonAncestorContainer)) throw nothing();
-      const { shows, lineEnd } = parts(ed), lines = new Map();
-      for (let walk = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT), t; (t = walk.nextNode());) {
-        if (!chosen.intersectsNode(t) || !shows(t.parentElement)) continue;
-        const from = t === chosen.startContainer ? chosen.startOffset : 0, to = t === chosen.endContainer ? chosen.endOffset : t.data.length;
-        if (to <= from) continue;
-        const key = lineEnd(t).last;
-        if (!lines.has(key)) lines.set(key, []);
-        lines.get(key).push([t, from, to]);
-      }
-      if (!lines.size) throw new Error("The selection holds no text that is shown, so there is nothing in it to change.");
-      const order = [...lines.values()];
-      // Each edit's place: its line, and where in that line's selected text it begins and ends.
-      const found = [];
-      for (const { find, with: put } of edits) {
-        const hits = [];
-        for (const [n, pieces] of order.entries()) for (const m of pieces.map(([t, from, to]) => t.data.slice(from, to)).join("").matchAll(pattern(find))) hits.push([n, m.index, m.index + m[0].length]);
-        if (hits.length !== 1) throw hits.length ? several(find) : none(find);
-        found.push([...hits[0], put, find]);
-      }
-      found.sort((a, b) => (a[0] - b[0]) || (a[1] - b[1]));
-      for (const [i, [n, start, , , find]] of found.entries()) if (i && n === found[i - 1][0] && start < found[i - 1][2]) throw meet(find);
-      // The place as a range of the page: the text node and the offset in it of each end.
-      const at = (pieces, offset, end) => {
-        let passed = 0;
-        for (const [t, from, to] of pieces) {
-          if (end ? offset <= passed + to - from : offset < passed + to - from) return [t, from + offset - passed];
-          passed += to - from;
-        }
-        return [pieces.at(-1)[0], pieces.at(-1)[2]];
-      };
-      const ranges = found.map(([n, start, end]) => { const r = document.createRange(); r.setStart(...at(order[n], start, false)); r.setEnd(...at(order[n], end, true)); return r; });
-      // Made from the last to the first, so that a place found earlier in a text is still where
-      // it was found when its turn comes.
+      const ed = $("c-editor"), model = ownText(ed, picture), found = locate(model, edits, ed.innerText);
+      for (const f of found) if (!rangeAt(model, f.from, f.to)) throw new Error(`The edit for ${quoted(f.want)} begins or ends inside the mark of a list's item or of a picture, so nothing was changed. Name whole words, or a picture's whole marker.`);
       const done = [];
-      for (let i = found.length - 1; i >= 0; i--) {
-        const made = document.createDocumentFragment();
-        for (const [k, line] of found[i][3].split("\n").entries()) { if (k) made.append(document.createElement("br")); if (line) made.append(document.createTextNode(line)); }
-        const nodes = [...made.childNodes], taken = [...ranges[i].extractContents().childNodes];
-        ranges[i].insertNode(made);
-        done.push({ nodes, inside: nodes, outside: taken });
-      }
+      try {
+        for (let i = found.length - 1; i >= 0; i--) {
+          const range = rangeAt(i === found.length - 1 ? model : ownText(ed, picture), found[i].from, found[i].to);
+          if (!range) throw new Error("The message changed while the edits were made, so none of them was kept.");
+          const made = document.createElement("template");
+          made.innerHTML = editorSafe(found[i].e.html);
+          done.push(putOver(ed, range, made.content));
+        }
+      } catch (e) { for (const d of [...done].reverse()) d.turn(); throw e; }
       dirty = true;
-      const standing = nodes => nodes.filter(n => n.isConnected && ed.contains(n));
-      // one step for both ways, for every place still there:
-      // what stands in it gives way to what stood in it before
+      // one step for both ways, for every place still there: taken back in the order opposite
+      // to the one they were made in, and made again in that one
+      let made = true;
       const turn = () => {
         let turned = 0;
-        for (const d of done) {
-          const there = standing(d.inside);
-          if (!there.length) continue;
-          for (const n of d.outside) there[0].parentNode.insertBefore(n, there[0]);
-          for (const n of there) n.remove();
-          [d.inside, d.outside] = [d.outside, there];
-          turned++;
-        }
+        for (const d of made ? [...done].reverse() : done) { try { d.turn(); turned++; } catch { /* that place is gone */ } }
+        made = !made;
         if (!turned) throw new Error("None of what was changed is in the message any more.");
       };
-      return { made: done.length, ...steps(turn, turn), ranges: () => done.map(d => {
-        const now = standing(d.nodes);
-        if (!now.length) return null;
-        const range = document.createRange();
-        range.setStartBefore(now[0]); range.setEndAfter(now.at(-1));
-        return range;
-      }).filter(Boolean) };
+      return { made: done.length, ...steps(turn, turn), ranges: () => done.map(d => d.range()).filter(Boolean) };
     },
-    // What the user has selected gives way, whole, to what the assistant wrote, which may be
-    // anything the user asked for: other words, more or fewer paragraphs, another form (html: the
-    // assistant's HTML, cleaned as anything put into the editor is, or its plain text as a block
-    // for each line; text: the plain text; formatted: whether it wrote HTML). Nothing outside the
-    // selection changes. The selection is the user's word for what may change: a quoted or
-    // forwarded message and the signature go with it where the user selected them, which is how
-    // an assistant takes them out of a message when asked to. Words selected within one line are
-    // replaced within it when what was written is of one line too. Otherwise the selected lines
-    // are replaced as lines: what of the first and of the last was not selected stays, and joins
-    // the first and the last line written where those are plain lines. Answers as add does; undo
-    // puts back what stood there, as it was.
-    rewrite({ html, text, formatted }) {
-      const nothing = () => new Error("Nothing is selected in the text of the message being written. Ask the user to select what is to be changed.");
+    // All of the user's own text above the signature and the quoted or forwarded message gives
+    // way to what the assistant wrote (html, cleaned as anything put into the editor is; text,
+    // the same as plain text for the box), from its first word to its last, in whatever form; the
+    // empty lines around it stay. Text the user wrote between the parts of a quote is not in it.
+    // Where the user has written nothing yet, what the assistant wrote goes where continue would
+    // put it. Answers as add does; undo puts back what stood there, as it was.
+    rewrite({ html, text }) {
       if (!draft.html) {
-        // All that is selected, but for the empty lines at its end, which stay between what is
-        // written and what follows it.
-        const box = $("c-text"), was = box.value, first = box.selectionStart ?? 0;
-        let last = box.selectionEnd ?? 0;
+        const box = $("c-text"), was = box.value, { mine } = ownBoxText(was);
+        let end = mine.indexOf(false), first = 0;
+        if (end < 0) end = was.length;
+        while (first < end && /\s/.test(was[first])) first++;
+        let last = end;
         while (last > first && /\s/.test(was[last - 1])) last--;
-        if (last <= first) throw nothing();
-        box.setRangeText(text, first, last, "end");
+        // with nothing of the user's own yet, on top, as a message opened by an assistant has it
+        if (first === last) box.setRangeText(`${text}\n`, 0, 0, "preserve");
+        else box.setRangeText(text, first, last, "preserve");
         dirty = true;
-        // one step for both ways: what stands there now gives way to what stood there before
-        let now = text, other = was.slice(first, last);
-        const turn = () => {
-          if (box.value.slice(first, first + now.length) !== now) throw new Error("The text has been changed since, so it was left as it is.");
-          box.setRangeText(other, first, first + now.length, "preserve");
-          [now, other] = [other, now];
-        };
-        return { wrote: null, ...steps(turn, turn) };
+        return { wrote: null, ...boxTurned(box, was) };
       }
-      const ed = $("c-editor"), sel = getSelection(), chosen = sel.rangeCount ? sel.getRangeAt(0) : null;
-      if (!chosen || chosen.collapsed || !ed.contains(chosen.commonAncestorContainer)) throw nothing();
-      // The text the selection holds, piece by piece: what is replaced runs from the first of it
-      // to the last.
-      const { blockOf } = parts(ed), held = [];
-      for (let walk = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT), t; (t = walk.nextNode());) {
-        if (!chosen.intersectsNode(t)) continue;
-        const from = t === chosen.startContainer ? chosen.startOffset : 0, to = t === chosen.endContainer ? chosen.endOffset : t.data.length;
-        if (to > from && t.data.slice(from, to).trim()) held.push([t, from, to]);
+      const ed = $("c-editor"), [parent, next] = ownEnd(ed), { own } = parts(ed);
+      const above = document.createRange();
+      above.setStart(ed, 0);
+      if (next) above.setEndBefore(next); else above.setEnd(parent, parent.childNodes.length);
+      let first = null, last = null;
+      for (let walk = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT), n; (n = walk.nextNode());) {
+        if (n.nodeType === 1 ? n.localName !== "img" : !n.data.replaceAll(CARET_HOLD, "").trim()) continue;
+        if (!above.intersectsNode(n)) { if (first) break; continue; }
+        if (own(n)) { first ||= n; last = n; }
       }
-      if (!held.length) throw nothing();
-      const range = document.createRange();
-      range.setStart(held[0][0], held[0][1]); range.setEnd(held.at(-1)[0], held.at(-1)[2]);
       const made = document.createElement("template");
       made.innerHTML = editorSafe(html);
-      const BLOCKS = "div, p, ul, ol, li, table, blockquote, pre, h1, h2, h3, h4, hr";
-      const standing = nodes => nodes.filter(n => n.isConnected && ed.contains(n));
-      // What the assistant wrote, as it stands in the message,
-      // for the tint and for showing it as typed.
-      let written;
-      const rangeOf = () => {
-        const now = standing(written);
-        if (!now.length) return null;
-        const r = document.createRange();
-        r.setStartBefore(now[0]); r.setEndAfter(now.at(-1));
-        return r;
-      };
-      // One step for both ways: the nodes that stand there
-      // now give way to those that stood there before.
-      let inside, outside;
-      const turn = () => {
-        const there = standing(inside);
-        if (!there.length) throw new Error("What stood in place of the selection is no longer in the message.");
-        for (const n of outside) there[0].parentNode.insertBefore(n, there[0]);
-        for (const n of there) n.remove();
-        [inside, outside] = [outside, there];
-      };
-      const oneLine = formatted ? !made.content.querySelector(BLOCKS) : !text.includes("\n");
-      if (oneLine && blockOf(range.startContainer) === blockOf(range.endContainer)) {
-        written = formatted ? [...made.content.childNodes] : [document.createTextNode(text)];
-        if (!written.length) throw new Error("Nothing to put in place of the selection: nothing is left of the body once it is cleaned.");
-        outside = [...range.extractContents().childNodes];
-        for (const n of [...written].reverse()) range.insertNode(n);
-        inside = written.slice();
-      } else {
-        const fresh = [...made.content.childNodes].filter(n => n.nodeType === 1 || n.data.trim());
-        if (!fresh.length) throw new Error("Nothing to put in place of the selection: nothing is left of the body once it is cleaned.");
-        written = fresh.slice();
-        // The block that holds the selected lines side by side:
-        // not a line itself, nor the inside of a list or a table.
-        const isLine = n => blocky(n) && ![...n.children].some(blocky);
-        let holder = range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement;
-        while (holder !== ed && (!blocky(holder) || isLine(holder) || holder.matches("ul, ol, li, table, thead, tbody, tr, td, th"))) holder = holder.parentElement;
-        const childOf = n => { while (n.parentNode !== holder) n = n.parentNode; return n; };
-        const first = childOf(range.startContainer), last = childOf(range.endContainer);
-        // What of the first and of the last was not selected,
-        // as copies: before the selection, and after it.
-        const head = document.createRange(), tail = document.createRange();
-        head.setStartBefore(first); head.setEnd(range.startContainer, range.startOffset);
-        tail.setStart(range.endContainer, range.endOffset); tail.setEndAfter(last);
-        const lead = [...head.cloneContents().childNodes].filter(n => !blank(n)), trail = [...tail.cloneContents().childNodes].filter(n => !blank(n));
-        // A plain line takes the words that go on in it: told by its tag here, since what is not
-        // in the page yet has no layout to tell it by.
-        const plainLine = n => n?.nodeType === 1 && /^(div|p)$/.test(n.localName) && !n.querySelector(BLOCKS);
-        const before = lead.at(-1), after = trail[0];
-        if (plainLine(before) && plainLine(fresh[0])) {
-          const words = [...fresh[0].childNodes];
-          before.append(...words);
-          written.splice(0, 1, ...words);
-          fresh.shift();
-        }
-        if (plainLine(after) && plainLine(fresh.at(-1))) {
-          const line = fresh.at(-1), words = [...line.childNodes];
-          line.append(...after.childNodes);
-          written.splice(written.indexOf(line), 1, ...words);
-          trail.shift();
-        } else if (plainLine(after) && !fresh.length && plainLine(before)) { before.append(...after.childNodes); trail.shift(); }
-        if (!written.length) throw new Error("Nothing to put in place of the selection: the body holds no text.");
-        outside = [];
-        for (let n = first; n; n = n.nextSibling) { outside.push(n); if (n === last) break; }
-        inside = [...lead, ...fresh, ...trail];
-        const next = last.nextSibling;
-        for (const n of outside) n.remove();
-        for (const n of inside) holder.insertBefore(n, next);
+      if (!first) {
+        const nodes = [...made.content.childNodes];
+        parent.insertBefore(made.content, next);
+        for (const n of nodes) added.add(n);
+        dirty = true;
+        return { wrote: rangeOver(nodes), ...linesPut(ed, nodes) };
       }
-      const end = standing(written).at(-1);
-      if (end) sel.collapse(end.parentNode, [...end.parentNode.childNodes].indexOf(end) + 1);
+      const range = document.createRange();
+      if (first.nodeType === 1) range.setStartBefore(first); else range.setStart(first, first.data.search(/[^\s\u200B]/));
+      if (last.nodeType === 1) range.setEndAfter(last); else range.setEnd(last, last.data.replace(/[\s\u200B]+$/, "").length);
+      const put = putOver(ed, range, made.content);
       dirty = true;
-      return { wrote: rangeOf(), ...steps(turn, turn, rangeOf) };
+      return { wrote: put.range(), ...steps(put.turn, put.turn, put.range) };
     },
+    // Whether files of bytes more, and attachments named in remove taken off, fit the message;
+    // throws, saying why, where they do not, or where remove names an attachment the message does
+    // not have, or several.
+    room,
+    // Files attached (add, File objects), as the Attach button attaches them (a second file of a
+    // name already there is given another name, and the same file again is not attached), and
+    // attachments taken off (remove, by name), as their × takes them off. What room checks is
+    // checked first, and nothing is changed where it fails. Answers the names attached and taken
+    // off, and what steps answers: undo takes off what was attached and puts back what was taken
+    // off, where it stood.
+    files({ add = [], remove = [] }) {
+      room({ bytes: add.reduce((s, f) => s + f.size, 0), remove });
+      const taken = attachmentsNamed(remove).map(([list, x]) => [list, x, draft[list].indexOf(x)]);
+      const off = () => { for (const [list, x] of taken) { const i = draft[list].indexOf(x); if (i >= 0) draft[list].splice(i, 1); } };
+      off();
+      const had = new Set(draft.files);
+      withFiles(draft.files, add);
+      const put = draft.files.filter(f => !had.has(f));
+      for (const f of put) aiFiles.add(f);
+      dirty = true;
+      renderFiles();
+      const back = () => {
+        for (const f of put) { const i = draft.files.indexOf(f); if (i >= 0) draft.files.splice(i, 1); }
+        for (const [list, x, i] of [...taken].sort((a, b) => a[2] - b[2])) if (!draft[list].includes(x)) draft[list].splice(Math.min(i, draft[list].length), 0, x);
+        renderFiles();
+      };
+      const again = () => {
+        off();
+        for (const f of put) { if (!draft.files.includes(f)) draft.files.push(f); aiFiles.add(f); }
+        renderFiles();
+      };
+      return { attached: put.map(f => f.name), detached: taken.map(([list, x]) => list === "files" ? x.name : x.filename), ...steps(back, again) };
+    },
+    // Whether the Attached row marks a file the assistant attached; and the marking ended, when
+    // the user saves the message.
+    filesMarked: () => !!draft?.files.some(f => aiFiles.has(f)),
+    unmarkFiles: () => { aiFiles.clear(); markFiles(); },
     // The message being written, as it stands, for an assistant to read; nothing of it is
     // changed. Its text is the editor's HTML (html), or what the plain text box holds (text),
     // with marks put into it: caret where the caret is, or from and to around what is selected.

@@ -1,7 +1,9 @@
 {
   "compose.js": {
     "openNow": "a1fd03e0330bea6c31e1688502f087b0cb748c1b59d0aa0eab1af95865510b20",
-    "saveNow": "2e47f715c518bbf55a953da1889188636fefed13df2ba017cc184e88d8c9a9ae"
+    "saveNow": "2e47f715c518bbf55a953da1889188636fefed13df2ba017cc184e88d8c9a9ae",
+    "renderFiles": "9637558ddb14e6328e40d5b8a8760478c4eb9166f4c042560fe0cbb36b3c6daa",
+    "extractInline": "bd25f4db3a5ce4251a5a38e4355417e213e86fb3297e5d65bc688c0d47ddcb21"
   },
   "mail.js": {
     "setFlagRows": "b203be15855dacd41c4ec5575a0b487584c759afbf634790569b4299b9c161fc",

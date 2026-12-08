@@ -14,11 +14,13 @@
 // history: a change to what a rule does switches it off, a rule that forwards is saved off, and a
 // run the assistant asks for forwards nothing. A draft is written in the app's composer and saved,
 // and where it stays open what the assistant wrote is shown as if typed, with all of it in the
-// message from the start. The message the user is writing can be read as it stands and added to,
-// in the user's own text and nowhere else, which Undo takes back too, and what the user selected
-// in it corrected word by word or rewritten, within the selection only and only while it is the
-// one the assistant read. A saved draft is opened as the user's click opens it, and with several
-// the user is to be asked which. Nothing is ever sent, and nothing deleted for good.
+// message from the start. The message the user is writing can be read as it stands, added to, and
+// changed anywhere in the user's own text with nothing selected, over several paragraphs at once
+// or as a whole, and never in the signature, which Undo takes back too; the toolbar's formats and
+// the assistant's own pictures go in, a picture is taken out by its marker, files are attached
+// and taken off, and all of it is marked until the user saves. A saved draft is opened as the
+// user's click opens it, and with several the user is to be asked which. Nothing is ever sent,
+// and nothing deleted for good.
 // node tools/mcp-runtime.js [yahoo|gmail]
 const fs = require("fs");
 const os = require("os");
@@ -423,11 +425,10 @@ async function suite(provider) {
     const elsewhere = await server.call("draft_message", { mode: "new", after: "My own", to: ["x@example.com"], body: "x" });
     expect(elsewhere.error && /goes with the mode continue only/.test(elsewhere.text), "after goes with continue only: " + elsewhere.text);
     const theirs = await server.call("draft_message", { mode: "continue", to: ["x@example.com"], subject: "Mine", body: "x" });
-    expect(theirs.error && /adds to the text only/.test(theirs.text) && await page.locator("#c-subject").inputValue() === "" && JSON.stringify((await lines()).order) === JSON.stringify(got.order), "continue takes neither recipients nor a subject, and then adds nothing: " + theirs.text);
+    expect(theirs.error && /changes the text and the attachments only/.test(theirs.text) && await page.locator("#c-subject").inputValue() === "" && JSON.stringify((await lines()).order) === JSON.stringify(got.order), "continue takes neither recipients nor a subject, and then adds nothing: " + theirs.text);
     const notNow = await server.call("draft_message", { mode: "open_draft" });
     expect(notNow.error && /being written in the mail tab/.test(notNow.text), "a saved draft is not opened over a message being written: " + notNow.text);
-    // replace: what the user has selected of their own words is corrected in place, over as many
-    // paragraphs as the selection takes in, and nothing outside it is
+    // the selection is marked for the assistant, as what the user points at
     const selectLines = (a, b) => page.locator("#c-editor").evaluate((e, [from, to]) => {
       const text = (w, last) => { const d = [...e.querySelectorAll("div")].find(x => x.textContent === w); return last ? d.lastChild : d.firstChild; };
       const r = document.createRange();
@@ -435,91 +436,102 @@ async function suite(provider) {
       e.focus(); getSelection().removeAllRanges(); getSelection().addRange(r);
     }, [a, b]);
     await selectLines("My own first line.", "My own second line.");
-    const picked = await server.call("read_composer"), chosen = picked.value?.selection;
-    expect(/^[0-9a-f]{12}$/.test(chosen || "") && picked.value.selected.startsWith("My own first line.") && picked.body.startsWith("[SELECTION]My own first line.") && picked.body.includes("My own second line.[/SELECTION]") && !picked.body.includes("[CARET]"),
-      "read_composer marks what the user has selected, and gives the selection a name: " + JSON.stringify(chosen) + " " + picked.body.slice(0, 60));
-    const stale = await server.call("draft_message", { mode: "replace", selection: "000000000000", edits: [{ find: "own first", with: "very first" }] });
-    const unnamed = await server.call("draft_message", { mode: "replace", edits: [{ find: "own first", with: "very first" }] });
-    expect(stale.error && /not the one you read/.test(stale.text) && unnamed.error && /Give selection/.test(unnamed.text) && (await writing()).includes("My own first line."),
-      "a selection that is not the one the assistant read, or that it does not name, is left alone: " + stale.text + " | " + unnamed.text);
-    const beyond = await server.call("draft_message", { mode: "replace", selection: chosen, edits: [{ find: "own first", with: "very first" }, { find: "After all of my own", with: "Lost" }] });
-    expect(beyond.error && /has no "After all of my own"/.test(beyond.text) && (await writing()).includes("My own first line.") && !(await writing()).includes("Lost"),
-      "words outside the selection cannot be named, and then none of the edits is made: " + beyond.text);
-    const tintsBefore = await stretches();
-    const fixed = await server.call("draft_message", { mode: "replace", selection: chosen, edits: [{ find: "[SELECTION]My own first", with: "My very first" }, { find: "My own second line.", with: "My 2nd line, corrected." }, { find: "And its second", with: "And its 2nd" }] });
-    expect(!fixed.error && fixed.value.opened === true && fixed.value.replaced === 3 && /^Undo: AI: correct the text that was selected/.test(await undoSays()),
-      "replace corrects several paragraphs of the selection at once, as one entry of the undo history: " + fixed.text + " " + await undoSays());
-    const corrected = await writing();
-    expect(["My very first line.", "My 2nd line, corrected.", "And its 2nd.", "The assistant's line.", "After all of my own."].every(s => corrected.includes(s)) && !corrected.includes("My own") && await stretches() === tintsBefore + 3,
-      "each place has the new words and a tint, and what was not named is as it was: " + corrected.slice(0, 200) + " " + await stretches());
-    await page.click('#mcp-tint [data-act="undo"]');
-    expect(await until(async () => { const now = await writing(); return ["My own first line.", "My own second line.", "And its second."].every(s => now.includes(s)) && !now.includes("very") && !now.includes("2nd"); }),
-      "and one Undo puts all of the user's own words back: " + (await writing()).slice(0, 200));
-    // the whole message selected: the signature is in the selection, and is not the user's own to change
-    await page.locator("#c-editor").evaluate(e => { const r = document.createRange(); r.selectNodeContents(e); e.focus(); getSelection().removeAllRanges(); getSelection().addRange(r); });
-    const everything = await server.call("read_composer");
-    const selectAll = () => page.locator("#c-editor").evaluate(e => { const r = document.createRange(); r.selectNodeContents(e); e.focus(); getSelection().removeAllRanges(); getSelection().addRange(r); });
+    const picked = await server.call("read_composer");
+    expect(picked.value?.selected?.startsWith("My own first line.") && picked.body.startsWith("[SELECTION]My own first line.") && picked.body.includes("My own second line.[/SELECTION]") && !picked.body.includes("[CARET]") && !("selection" in (picked.value || {})),
+      "read_composer marks what the user has selected: " + picked.body.slice(0, 60));
+    // edit: the user's own words changed wherever the assistant says, with nothing selected, over
+    // as many paragraphs as an edit runs, and nothing else
+    await page.locator("#c-editor").evaluate(e => { const t = [...e.querySelectorAll("div")].find(d => d.textContent === "My own first line.").firstChild; e.focus(); getSelection().collapse(t, 2); });
     const signed = () => page.locator("#c-editor .ymsig").textContent().catch(() => "");
-    const sigEdit = await server.call("draft_message", { mode: "replace", selection: everything.value?.selection, edits: [{ find: "sig", with: "Mine" }] });
-    expect(!sigEdit.error && sigEdit.value.replaced === 1 && await signed() === "Mine", "the selection is the user's word for what may change, the signature in it too: " + sigEdit.text);
+    const tintedHas = words => page.evaluate(w => [...(CSS.highlights.get("mcp-added") || [])].some(r => r.toString().includes(w)), words);
+    const fixed = await server.call("draft_message", { mode: "edit", edits: [{ find: "My own first", with: "My very first" }, { find: "My own second line.\nAfter the second", with: "My 2nd line, corrected. After the 2nd" }] });
+    const corrected = await writing();
+    expect(!fixed.error && fixed.value.opened === true && fixed.value.replaced === 2 && /^Undo: AI: change the message being written/.test(await undoSays()),
+      "edit changes the user's own words with nothing selected, as one entry of the undo history: " + fixed.text + " " + await undoSays());
+    expect(corrected.includes("My very first line.") && corrected.includes("My 2nd line, corrected. After the 2nd line.") && !corrected.includes("My own") && corrected.includes("After all of my own.") && await tintedHas("My very first") && await tintedHas("My 2nd line, corrected. After the 2nd"),
+      "an edit may run over several paragraphs, which then read as one, and each place is tinted: " + corrected.slice(0, 240));
     await page.click('#mcp-tint [data-act="undo"]');
-    expect(await until(async () => await signed() === "sig"), "and Undo puts it back: " + await signed());
-    await selectAll();
-    const allAgain = await server.call("read_composer");
-    const anyOwn = await server.call("draft_message", { mode: "replace", selection: allAgain.value?.selection, edits: [{ find: "After all of my own.", with: "After all of my own, at last." }] });
-    expect(!anyOwn.error && anyOwn.value.replaced === 1 && (await writing()).includes("After all of my own, at last."), "with the whole message selected, any words in it can be corrected: " + anyOwn.text);
+    expect(await until(async () => { const now = await writing(); return ["My own first line.", "My own second line.", "After the second line."].every(s => now.includes(s)) && !now.includes("very") && !now.includes("2nd"); }),
+      "and one Undo puts all of the user's own words back: " + (await writing()).slice(0, 240));
+    const more3 = await server.call("draft_message", { mode: "edit", edits: [{ find: "The assistant's line. And its second.", with: "One.\nTwo.\nThree." }] });
+    const three = await page.locator("#c-editor").evaluate(e => ["One.", "Two.", "Three."].map(w => [...e.querySelectorAll("div")].some(d => d.textContent === w)));
+    expect(!more3.error && three.every(Boolean) && !(await writing()).includes("The assistant's line."), "what goes in may have more lines than what it replaces, each a line of its own: " + more3.text + " " + JSON.stringify(three));
     await page.click('#mcp-tint [data-act="undo"]');
-    expect(await until(async () => (await writing()).includes("After all of my own.") && !(await writing()).includes("at last")), "and taken back");
-    // a rewrite of all that is selected takes with it whatever the user selected, the signature too
-    await selectAll();
-    const allOnceMore = await server.call("read_composer");
-    const wiped = await server.call("draft_message", { mode: "replace", selection: allOnceMore.value?.selection, body: "Only this is left." });
-    expect(!wiped.error && (await writing()).trim() === "Only this is left." && await page.locator("#c-editor .ymsig").count() === 0, "a rewrite of the whole selection leaves what the assistant wrote, and nothing else of what was selected: " + wiped.text + " " + JSON.stringify((await writing()).slice(0, 80)));
+    expect(await until(async () => (await writing()).includes("The assistant's line.") && !(await writing()).includes("Two.")), "and is taken back");
+    const sigEdit = await server.call("draft_message", { mode: "edit", edits: [{ find: "sig", with: "Mine" }] });
+    expect(sigEdit.error && /in the signature or in a quoted or forwarded message/.test(sigEdit.text) && await signed() === "sig", "the signature is not the user's own text, and is not changed: " + sigEdit.text);
+    const partly = await server.call("draft_message", { mode: "edit", edits: [{ find: "My own first", with: "Lost" }, { find: "no such words", with: "Lost" }] });
+    const twiceOver = await server.call("draft_message", { mode: "edit", edits: [{ find: "line.", with: "Lost" }] });
+    expect(partly.error && /has no "no such words"/.test(partly.text) && twiceOver.error && /more than once/.test(twiceOver.text) && !(await writing()).includes("Lost"),
+      "words that are not there, or that stand more than once, change nothing, and then none of the edits is made: " + partly.text + " | " + twiceOver.text);
+    const mixed = await server.call("draft_message", { mode: "edit", body: "x", edits: [{ find: "My own first", with: "y" }] });
+    expect(mixed.error && /not both/.test(mixed.text), "edit takes a body or edits, not both: " + mixed.text);
+    // a body takes the place of all of the user's own text
+    const wholeText = await server.call("draft_message", { mode: "edit", body: "Only this.\nAnd this." });
+    expect(!wholeText.error && (await writing()).startsWith("Only this.\nAnd this.") && !(await writing()).includes("My own") && await signed() === "sig" && /^Undo: AI: rewrite the user's text/.test(await undoSays()),
+      "edit with a body puts it in place of all of the user's own text, and the signature stays: " + wholeText.text + " " + JSON.stringify((await writing()).slice(0, 80)));
     await page.click('#mcp-tint [data-act="undo"]');
-    expect(await until(async () => { const now = await writing(); return ["My own first line.", "And a third.", "My own second line.", "After all of my own."].every(s => now.includes(s)) && await signed() === "sig"; }), "and one Undo puts the message back as it was: " + (await writing()).slice(0, 200));
-    await page.locator("#c-editor").evaluate(e => getSelection().collapse(e, 0));
-    const collapsed = await server.call("draft_message", { mode: "replace", selection: everything.value?.selection, edits: [{ find: "My own first", with: "Lost" }] });
-    expect(collapsed.error && /Nothing is selected/.test(collapsed.text) && !(await writing()).includes("Lost"), "with nothing selected, nothing is changed: " + collapsed.text);
+    expect(await until(async () => { const now = await writing(); return ["My own first line.", "And a third.", "My own second line.", "After all of my own."].every(s => now.includes(s)) && await signed() === "sig"; }),
+      "and one Undo puts the message back as it was: " + (await writing()).slice(0, 200));
+    // the toolbar's formats, and a picture the assistant gives by its file
+    const given = fs.mkdtempSync(path.join(os.tmpdir(), "baltazar-mcp-given-")), pngFile = path.join(given, "thumb.png"), notes = path.join(given, "notes.txt");
+    fs.writeFileSync(pngFile, h.thumbPng); fs.writeFileSync(notes, "Some notes.\n");
+    const formatted = await server.call("draft_message", { mode: "continue", after: "And a third", html: true, pictures: [pngFile],
+      body: '<p><b>Bold</b> <span style="color:#c0392b">red</span> <span style="color:#123456">odd</span> <span style="font-family:Georgia;font-size:18px">big</span></p><p style="text-align:center"><img src="thumb.png"></p>' });
+    const looks1 = await page.locator("#c-editor").evaluate(e => {
+      const img = e.querySelector("img[data-name='thumb.png']"), spans = [...e.querySelectorAll("span")];
+      return { img: !!img && img.getAttribute("src").startsWith("data:image/png") && img.classList.contains("mcp-added"), b: !!e.querySelector("b"), red: spans.some(s => s.style.color === "rgb(192, 57, 43)"), odd: spans.some(s => s.style.color === "rgb(18, 52, 86)"),
+        georgia: spans.some(s => s.style.fontFamily.startsWith("Georgia") && s.style.fontSize === "18px"), centred: [...e.querySelectorAll("p")].some(p => p.style.textAlign === "center") };
+    });
+    expect(!formatted.error && looks1.img && looks1.b && looks1.red && !looks1.odd && looks1.georgia && looks1.centred && formatted.value.dropped?.some(d => d.startsWith("color")),
+      "the assistant's HTML takes the toolbar's formats and its own picture, framed; a colour the toolbar does not offer is left out, and the answer says so: " + formatted.text + " " + JSON.stringify(looks1));
+    const withPicture = await server.call("read_composer"), pictureHtml = await server.call("read_composer", { html: true });
+    expect(withPicture.body.includes("[PICTURE: thumb.png]") && pictureHtml.body.includes('src="thumb.png"') && !pictureHtml.body.includes("data:image"),
+      "read_composer shows the picture by its name, and as HTML without its bytes: " + withPicture.body.slice(0, 300));
+    const noPicture = await server.call("draft_message", { mode: "edit", edits: [{ find: "[PICTURE: thumb.png]", with: "" }] });
+    const barSays = () => page.locator("#mcp-tint span").textContent().catch(() => "");
+    expect(!noPicture.error && !(await page.locator("#c-editor img[data-name='thumb.png']").count()) && /took some out/.test(await barSays()),
+      "an edit takes a picture out by its marker, and the bar says that something was taken out: " + noPicture.text + " " + await barSays());
+    await page.click('#mcp-tint [data-act="undo"]');
+    expect(await until(async () => await page.locator("#c-editor img[data-name='thumb.png']").count() === 1 && !/took/.test(await barSays())), "Undo puts the picture back: " + await barSays());
+    const unplaced = await server.call("draft_message", { mode: "continue", html: true, pictures: [pngFile], body: "<p>No picture here.</p>" });
+    const notHtml = await server.call("draft_message", { mode: "continue", pictures: [pngFile], body: "x" });
+    const stranger = await server.call("draft_message", { mode: "continue", html: true, body: '<img src="https://evil.example/x.png">' });
+    expect(unplaced.error && /placed nowhere/.test(unplaced.text) && notHtml.error && /give html true/.test(notHtml.text) && stranger.error && /holds nothing/.test(stranger.text) && !(await writing()).includes("No picture here"),
+      "a picture given must be placed, goes into HTML only, and one from elsewhere is left out: " + [unplaced.text, notHtml.text, stranger.text].join(" | "));
+    // files attached and taken off
+    const chip = () => page.locator("#c-filelist .c-file", { hasText: "notes.txt" });
+    const attached = await server.call("draft_message", { mode: "edit", attach: [notes] });
+    expect(!attached.error && attached.value.attached?.join() === "notes.txt" && await chip().count() === 1 && /mcp-added/.test(await chip().getAttribute("class") || "") && /^Undo: AI: change the attachments/.test(await undoSays()),
+      "edit attaches a file, marked in the Attached row, as an entry of the undo history: " + attached.text + " " + await undoSays());
+    expect((await server.call("read_composer")).value?.attachments?.includes("notes.txt"), "and read_composer lists it");
+    const detached = await server.call("draft_message", { mode: "edit", detach: ["notes.txt"] });
+    expect(!detached.error && detached.value.detached?.join() === "notes.txt" && await chip().count() === 0, "detach takes it off: " + detached.text);
+    await page.click('#mcp-tint [data-act="undo"]');
+    expect(await until(async () => await chip().count() === 1), "and Undo puts it back");
+    const relative = await server.call("draft_message", { mode: "edit", attach: ["notes.txt"] });
+    const unknown = await server.call("draft_message", { mode: "edit", detach: ["no-such.pdf"] });
+    expect(relative.error && /not a full path/.test(relative.text) && unknown.error && /no attachment named/.test(unknown.text), "a file is named by its full path, and an attachment the message does not have is said: " + relative.text + " | " + unknown.text);
+    if (!gm) expect(!lastSave().simpleBody.html.includes("mcp-added") && /src="cid:/.test(lastSave().simpleBody.html), "what is saved holds the picture as the composer's own, and nothing of its frame: " + lastSave().simpleBody.html.slice(0, 200));
+    fs.rmSync(given, { recursive: true, force: true });
     // the user corrects a word of what the assistant wrote: it stays tinted, as corrected
     await page.locator("#c-editor").evaluate(e => { const t = [...e.querySelectorAll("div")].find(d => d.textContent === "And a third.").firstChild; e.focus(); getSelection().collapse(t, t.data.length); });
     await page.keyboard.type(" Indeed.");
     expect(await page.evaluate(() => [...CSS.highlights.get("mcp-added")].some(r => r.toString().includes("And a third. Indeed."))), "what the user corrects in the assistant's text stays tinted: " + await writing());
-    // replace with a body: all of the user's own words in the selection give way to what the
-    // assistant wrote, in whatever form, and nothing outside the selection does
-    const partOf = (line, from, to) => page.locator("#c-editor").evaluate((e, [l, a, b]) => { const t = [...e.querySelectorAll("div")].find(d => d.textContent === l).firstChild, r = document.createRange(); r.setStart(t, a); r.setEnd(t, b); e.focus(); getSelection().removeAllRanges(); getSelection().addRange(r); }, [line, from, to]);
-    await partOf("After the second line.", 0, 5);
-    const word = await server.call("read_composer");
-    const both = await server.call("draft_message", { mode: "replace", selection: word.value?.selection, body: "Past", edits: [{ find: "After", with: "Past" }] });
-    expect(word.value?.selected === "After" && both.error && /either body/.test(both.text) && (await writing()).includes("After the second line."), "replace takes a body or edits, not both: " + both.text);
-    const inLine = await server.call("draft_message", { mode: "replace", selection: word.value?.selection, body: "Past" });
-    expect(!inLine.error && inLine.value.opened === true && (await writing()).includes("Past the second line.") && !(await writing()).includes("After the second line.") && /^Undo: AI: rewrite the text that was selected/.test(await undoSays()),
-      "words selected within a line are rewritten within it: " + inLine.text + " " + await undoSays());
-    await page.click('#mcp-tint [data-act="undo"]');
-    expect(await until(async () => (await writing()).includes("After the second line.") && !(await writing()).includes("Past the")), "and Undo puts them back: " + (await writing()).slice(0, 200));
-    await selectLines("My own first line.", "My own second line.");
-    const paragraphs = await server.call("read_composer", { html: true });
-    expect(!paragraphs.error && /\[SELECTION\]My own first line\.<\/div>/.test(paragraphs.body) && paragraphs.body.includes("[/SELECTION]"), "read_composer gives the message as HTML too, with the selection marked: " + paragraphs.body.slice(0, 120));
-    const rewritten = await server.call("draft_message", { mode: "replace", selection: paragraphs.value?.selection, html: true, body: "<p>One paragraph in place of them all.</p><ul><li>and a list</li></ul><script>bad()</script>" });
-    const shape = await page.locator("#c-editor").evaluate(e => ({ text: e.innerText, list: e.querySelectorAll("ul li").length, script: e.querySelectorAll("script").length, sig: e.querySelector(".ymsig")?.textContent }));
-    expect(!rewritten.error && shape.text.includes("One paragraph in place of them all.") && shape.list === 1 && shape.script === 0 && shape.sig === "sig" && !shape.text.includes("My own") && !shape.text.includes("The assistant's line.")
-      && shape.text.includes("After the second line.") && shape.text.includes("After all of my own.") && shape.text.indexOf("One paragraph") < shape.text.indexOf("After the second line."),
-      "several selected paragraphs are rewritten as the assistant sees fit, in another form too, and what was not selected stays: " + rewritten.text + " " + JSON.stringify(shape).slice(0, 300));
-    await page.click('#mcp-tint [data-act="undo"]');
-    expect(await until(async () => { const now = await writing(); return ["My own first line.", "The assistant's line.", "And its second.", "And a third. Indeed.", "My own second line."].every(s => now.includes(s)) && !now.includes("One paragraph"); }),
-      "and one Undo puts back all that stood there, as it was: " + (await writing()).slice(0, 240));
     // the user saves the message: the marking ends, and the text and its undo stay
     expect(await stretches() > 0, "until the user saves, what the assistant wrote is tinted: " + await stretches());
     await page.click("#c-save");
-    expect(await until(async () => await stretches() === 0 && !(await page.locator("#mcp-tint").count())) && await composing() && (await writing()).includes("After all of my own.") && /AI: add text/.test(await undoSays()),
+    expect(await until(async () => await stretches() === 0 && !(await page.locator("#mcp-tint").count())) && await composing() && (await writing()).includes("After all of my own.") && /AI: change the attachments/.test(await undoSays()),
       "saving the message ends the marking, and leaves the text and its entry of the undo history: " + await stretches());
+    expect(!(await page.locator("#c-editor img.mcp-added").count()) && !(await page.locator("#c-filelist .c-file.mcp-added").count()), "the picture's frame and the file's mark end with it");
     await page.locator("#c-editor").press("Escape");
     expect(await until(async () => !(await composing())), "the user closes the composer");
-    expect(await until(async () => !/AI: add text/.test(await undoSays() || "")), "and what was added to that message leaves the undo history with it: " + await undoSays());
+    expect(await until(async () => !/AI: (add text|change the|rewrite the)/.test(await undoSays() || "")), "and what was done to that message leaves the undo history with it: " + await undoSays());
     expect(await until(async () => await page.evaluate(() => !CSS.highlights.has("mcp-added") && !document.getElementById("mcp-tint"))), "and so does its tint");
 
     // ---------- open_draft: a saved draft opened as a click on it opens it; with several, the user is asked which ----------
     const withBody = await server.call("draft_message", { mode: "open_draft", body: "x" });
-    expect(withBody.error && /takes no recipients, subject or body/.test(withBody.text) && !(await composing()), "open_draft opens a draft as it is, and takes nothing to put into it: " + withBody.text);
+    expect(withBody.error && /takes no recipients, subject, body or files/.test(withBody.text) && !(await composing()), "open_draft opens a draft as it is, and takes nothing to put into it: " + withBody.text);
     const notDraft = await server.call("draft_message", { mode: "open_draft", id: withFiles });
     expect(notDraft.error && /not a draft in Drafts/.test(notDraft.text) && !(await composing()), "a message that is no draft is not opened as one: " + notDraft.text);
     // both mocked mailboxes hold several drafts

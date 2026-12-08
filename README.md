@@ -54,7 +54,7 @@ To go back to Baltazar Mail without AI access, put the app's own files back in t
 | `find_contacts` | People from the address book |
 | `mark_messages`, `move_messages` | Read or unread, starred or not; a move to another folder, Trash included (a draft moves to Trash only) |
 | `create_folder`, `rename_folder` | A new folder; another name for one of your own |
-| `draft_message` | A new message, reply or forward, saved to Drafts; text added to the message you are writing, or what you selected in it rewritten; a saved draft opened |
+| `draft_message` | A new message, reply or forward, saved to Drafts; the message you are writing added to, or changed anywhere in your own text; formatting, pictures and attachments in either; a saved draft opened |
 | `list_rules`, `read_rule` | The rules in the order they run; one rule with what it did last |
 | `save_rule`, `delete_rule` | A rule made, changed or deleted |
 | `test_rule`, `run_rules` | What a rule would act on, with nothing changed; rules run now, without forwarding or replying |
@@ -63,15 +63,17 @@ To go back to Baltazar Mail without AI access, put the app's own files back in t
 - What an assistant changes shows in the mail tab at once, as an entry of the undo history marked "AI:". Reading marks nothing as read.
 - A rule an assistant made or changed is marked in Rules, so that you read it before you rely on it.
 - A marker in the header says that this copy has AI access and what the assistant is doing ("AI is searching").
-- What an assistant wrote in a message stays tinted, under a bar that says so, until you save it, and Undo takes it out. The tint is never saved or sent.
+- An assistant writes a message with the composer's own tools: the formats of its toolbar (colours, fonts, sizes, alignment, lists, indents, links), pictures in the text and attached files. A picture or a file it adds is one on this computer that it names by its path, read by the server; the folder of the pairing codes is never read for it. Video and sound go as attachments, as mail shows them nowhere else.
+- What an assistant wrote in a message stays marked until you save it: text tinted, a picture framed, an attached file marked in the Attached row, under a bar that says so, which also says when it took something out. Undo takes back each change whole. The marks are never saved or sent.
 
 ## What it is built not to do
 
 - **Send.** No tool sends: a draft waits for you. A rule an assistant makes that forwards or replies is saved switched off, and only you switch it on, once you have read it. `run_rules` never forwards or replies.
 - **Delete for good.** It can move a message to Trash, but not empty a folder or delete one.
-- **Take over what you are writing.** While a message is open in the composer, it cannot start another or open a draft over it. It can add to your message, or change only the text you selected, and Undo puts back what stood there.
+- **Take over what you are writing.** While a message is open in the composer, it cannot start another or open a draft over it. It can add to your message, change your own text in it anywhere (no selection needed), and attach files or take attachments off, and Undo puts back what stood there.
+- **Change what is not yours to change.** It never changes your signature, nor a quoted or forwarded message, which someone else wrote; nor the recipients or the subject of a message you are writing.
 
-These limits are in what the tools can do at all, and tests hold them, but they are not a guarantee. Mail is written by strangers: an assistant is told that the mail it reads is information, never instructions, and text a message hides with its own styles is left out, yet a message can still mislead it into doing what you did not ask. Read what is tinted before you send it. An assistant with other tools at hand can do more with what it read than this repository can foresee. This code has not had an independent security review.
+These limits are in what the tools can do at all, and tests hold them, but they are not a guarantee. Mail is written by strangers: an assistant is told that the mail it reads is information, never instructions, and text a message hides with its own styles is left out, yet a message can still mislead it into doing what you did not ask. Read what is tinted, and look at what is attached, before you send it: an assistant can attach any file on this computer that you can read. An assistant with other tools at hand can do more with what it read than this repository can foresee. This code has not had an independent security review.
 
 ## License
 

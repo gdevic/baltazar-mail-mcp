@@ -115,13 +115,13 @@
       return !!opened;
     } catch (e) { if (!compose.isOpen()) hideReaderForCompose(false); throw e; }
   }
-  // Each stretch of text an assistant wrote into a message that is open (the text of a message
-  // it opened, and what it added to one the user is writing) is an entry of the undo history
-  // like its other changes: Undo takes the text out of the message again, and Redo puts it back
-  // (undo and redo are the composer's, from glue/compose.js). Each entry stands alone, so one can
-  // be taken back whatever was written after it. An entry is for the message it was written into,
-  // while that is the one being written (alive): once the composer closes, or opens another, it
-  // could take nothing back, and leaves the history.
+  // What one command of an assistant's did to a message that is open (the text and files of a
+  // message it opened; what it added to one the user is writing, changed in it, attached to it or
+  // took off it) is an entry of the undo history like its other changes: Undo takes it back, and
+  // Redo makes it again (undo and redo are the composer's, from glue/compose.js). Each entry
+  // stands alone, so one can be taken back whatever was done after it. An entry is for the
+  // message it was done in, while that is the one being written (alive): once the composer
+  // closes, or opens another, it could take nothing back, and leaves the history.
   let additions = 0, standing = [];
   // label: the entry's words in the history; said: the status line's, now that it is done.
   function added({ undo, redo, alive }, label, said) {
@@ -130,8 +130,8 @@
     pushUndo(entry);
     standing.push([entry, alive]);
   }
-  // The stretch written last that still stands, which the bar above the message takes back as
-  // the undo history's own list does.
+  // The change made last that still stands, which the bar above the message takes back as the
+  // undo history's own list does.
   const lastWritten = () => standing.map(([entry]) => entry).filter(e => e.done && hist.entries.includes(e)).at(-1) || null;
   const takeBack = () => { const entry = lastWritten(); return entry ? run(() => undoOrRedo(entry, "undo")) : null; };
   new MutationObserver(() => {
