@@ -30,6 +30,8 @@ Each release here goes with the app's release of the same version and holds a ZI
 4. In the folder the extension is loaded from, run `node server/baltazar-mail-mcp.mjs setup` (Node 22 or later). It takes the code from the clipboard, saves it, and adds the server to Claude Code. Do steps 3 and 4 once for each mailbox.
 5. Start a Claude Code session: one started before `setup` does not have the server. It starts the server, and the mail tab connects to it: Settings and the marker in the header say Connected.
 
+A copy installed from a browser store has no folder to unzip over. Unzip the ZIP into a folder you will keep instead, and in place of step 2 turn on Developer mode in the extensions page and click **Load unpacked** on that folder; then remove the store copy, so that one toolbar button remains. It is a separate extension, so its settings start over and its address book rebuilds itself from your mail. For Gmail, its sign-in page asks for your Client ID again, and your Google™ client must list its redirect address, `https://enejfhgeailmbkfpdgfdlajlfhnnbafd.chromiumapp.org/`, under Authorized redirect URIs.
+
 ![The end of Settings: AI access switched on and Connected, with the pairing code and Copy](docs/screenshots/settings.png)
 
 `node server/baltazar-mail-mcp.mjs status` says what is set up and which mailboxes answer; `remove` takes the server out of Claude Code and forgets the codes. The codes are kept in `%APPDATA%\baltazar-mail\pairing-codes` on Windows, and elsewhere in `$XDG_CONFIG_HOME/baltazar-mail/pairing-codes` (`~/.config/baltazar-mail/pairing-codes` when `XDG_CONFIG_HOME` is not set).
@@ -40,7 +42,7 @@ The mail tab must be open, and one is enough: with several, one holds the connec
 
 After you unzip a newer release over the folder, reload the extension and restart the assistant's server (in Claude Code: `/mcp`, reconnect).
 
-To go back to Baltazar Mail without AI access, put the app's own files back in the folder (its release ZIP) and reload.
+To go back to Baltazar Mail without AI access, put the app's own files back in the folder (its release ZIP) and reload, or install it from the store again.
 
 ## What an assistant can do
 
