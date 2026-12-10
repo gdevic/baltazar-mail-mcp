@@ -253,18 +253,103 @@ async function rowsFor(given) {
 const filesOf = r => (r.attachments || []).filter(a => a.disposition !== "inline" && a.partId);
 const typeOf = a => [a.type, a.subtype].filter(Boolean).join("/").toLowerCase();
 
-// The HTML without what its own inline styles hide from a reader: text an assistant would read
-// and the user never sees. What a style sheet hides is not known here.
-function shown(html) {
+// What a message shows its reader, read off the reader's own layout of it: text an assistant
+// would otherwise read and the user never sees is left out, and nothing the user sees is. The HTML
+// is laid out in the document the reader shows a message in (bodyDoc, with images off, so that
+// nothing in it can load), in a frame of its own off the screen, as wide as a reading pane and
+// the same width every time, so that the parts of a long text line up. By then the browser has
+// applied all of the message's styles, its sheets as much as its inline styles, so whatever hides
+// a text from the reader hides it here, and a text the browser draws nowhere goes (undrawn). What
+// stays is given as HTML, without its style sheets, and as plain text (plain).
+const LAYOUT_WIDTH = 800, IMAGE_ADDRESS = ["src", "srcset"];
+async function seen(html) {
   const tpl = document.createElement("template");      // inert: nothing in it loads
   tpl.innerHTML = inertHtml(html);
-  for (const el of tpl.content.querySelectorAll("style, [hidden], [style]")) {
-    const s = el.style, zero = v => v !== "" && parseFloat(v) === 0;
-    if (el.localName === "style" || el.hasAttribute("hidden") || s.display === "none" || s.visibility === "hidden" || s.visibility === "collapse" || zero(s.opacity) || zero(s.fontSize)
-      || ((zero(s.maxHeight) || zero(s.height) || zero(s.maxWidth) || zero(s.width)) && /hidden|clip/.test(s.overflow))) el.remove();
-  }
-  return tpl.innerHTML;
+  // a picture's address is set aside while the page is laid out, so that it is not even asked for
+  for (const img of tpl.content.querySelectorAll("img")) for (const a of IMAGE_ADDRESS) if (img.hasAttribute(a)) { img.setAttribute(`x-seen-${a}`, img.getAttribute(a)); img.removeAttribute(a); }
+  const frame = document.createElement("iframe");
+  frame.setAttribute("sandbox", "allow-same-origin");
+  frame.setAttribute("aria-hidden", "true");
+  frame.tabIndex = -1;
+  frame.style.cssText = `position:fixed;top:0;left:${-2 * LAYOUT_WIDTH}px;width:${LAYOUT_WIDTH}px;height:600px;border:0;pointer-events:none`;
+  const loaded = new Promise(done => frame.addEventListener("load", done, { once: true }));
+  frame.srcdoc = mail.bodyDoc(tpl.innerHTML, false);
+  try {
+    document.body.append(frame);
+    await loaded;
+    const doc = frame.contentDocument;
+    undrawn(doc);
+    const out = document.createElement("template");
+    out.innerHTML = doc.body.innerHTML;
+    for (const s of out.content.querySelectorAll("style")) s.remove();
+    for (const img of out.content.querySelectorAll("img")) for (const a of IMAGE_ADDRESS) {
+      const v = img.getAttribute(`x-seen-${a}`);
+      if (v != null) { img.removeAttribute(`x-seen-${a}`); img.setAttribute(a, v); }
+    }
+    return { html: out.innerHTML, text: plain(doc) };
+  } finally { frame.remove(); }
 }
+// The texts of a laid-out page that the browser draws nowhere go: a text none of whose boxes shows
+// within what clips it (a box whose overflow is hidden, and the page's top and left edges), or that
+// is invisible (visibility) or transparent (opacity 0). One walk down the page carries what clips
+// each element. Where it cannot be told, a text stays: a box positioned out of its parent is
+// clipped by the page alone, and a text with any part on show is kept whole. A style sheet's text
+// is no text of the message, and stays, so that the page keeps its layout.
+function undrawn(doc) {
+  const win = doc.defaultView, range = doc.createRange(), gone = [];
+  const page = { left: 0, top: 0, right: Infinity, bottom: Infinity };
+  const clips = v => v === "hidden" || v === "clip";
+  const shows = (text, clip) => {
+    range.selectNodeContents(text);
+    return [...range.getClientRects()].some(r => r.width > 0 && r.height > 0
+      && Math.min(r.right, clip.right) > Math.max(r.left, clip.left) && Math.min(r.bottom, clip.bottom) > Math.max(r.top, clip.top));
+  };
+  (function walk(el, style, clip, opaque) {
+    for (const n of el.childNodes) {
+      if (n.nodeType === Node.TEXT_NODE) {
+        if (n.data.trim() && !(opaque && style.visibility === "visible" && shows(n, clip))) gone.push(n);
+      } else if (n.nodeType === Node.ELEMENT_NODE && n.localName !== "style") {
+        const s = win.getComputedStyle(n), x = clips(s.overflowX), y = clips(s.overflowY);
+        let c = s.position === "absolute" || s.position === "fixed" ? page : clip;
+        if ((x || y) && s.display !== "contents") {
+          const b = n.getBoundingClientRect();
+          c = { left: x ? Math.max(c.left, b.left) : c.left, right: x ? Math.min(c.right, b.right) : c.right,
+            top: y ? Math.max(c.top, b.top) : c.top, bottom: y ? Math.min(c.bottom, b.bottom) : c.bottom };
+        }
+        walk(n, s, c, opaque && Number(s.opacity) !== 0);
+      }
+    }
+  })(doc.body, win.getComputedStyle(doc.body), page, true);
+  for (const n of gone) n.remove();
+}
+// The page's own text (innerText), which takes lines, paragraphs and table cells from the layout,
+// as plain-text mail has it: links keep their address, list items their bullet or number before
+// their first words, and a quoted message has "> " before each of its lines, nested quotes nested.
+function plain(doc) {
+  const body = doc.body;
+  for (const a of body.querySelectorAll("a[href]")) {
+    const href = a.getAttribute("href").trim(), text = a.textContent.trim();
+    if (/^https?:\/\//i.test(href) && text && text !== href && text !== href.replace(/\/$/, "")) a.append(` <${href}>`);
+  }
+  for (const li of body.querySelectorAll("li")) {
+    const ol = li.parentElement?.localName === "ol";
+    const mark = ol ? `${[...li.parentElement.children].filter(c => c.localName === "li").indexOf(li) + 1}. ` : "• ";
+    const words = doc.createTreeWalker(li, NodeFilter.SHOW_TEXT, { acceptNode: n => n.data.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP }).nextNode();
+    if (words) words.before(mark); else li.prepend(mark);
+  }
+  // the innermost quotes first, so that a quote in a quote has its lines marked twice
+  for (const q of [...body.querySelectorAll("blockquote")].reverse()) {
+    const lines = tidy(q.innerText), box = doc.createElement("div");
+    box.style.whiteSpace = "pre-wrap";
+    box.textContent = lines && lines.split("\n").map(l => l ? `> ${l}` : ">").join("\n");
+    q.replaceWith(box);
+  }
+  return tidy(body.innerText);
+}
+// Lines lose the padding that begins them (tabs, which part table cells, and no-break spaces, which
+// pad buttons and empty cells; a line indented with plain spaces keeps them) and the spaces and
+// tabs that end them, and no more than one empty line stands between two.
+const tidy = text => text.replace(/^ *[\t\u00a0][ \t\u00a0]*/gm, "").replace(/\u00a0/g, " ").replace(/[ \t]+$/gm, "").replace(/\t{2,}/g, "\t").replace(/\n{3,}/g, "\n\n").trim();
 
 // What an assistant writes as HTML keeps its words and what the composer's toolbar can give them,
 // and nothing else: emphasis, lists, indents (a blockquote, which is what the toolbar's indent
@@ -517,11 +602,12 @@ const OPS = {
     return { messages: rowsOut(r.messages.slice(offset, offset + limit)), more: r.messages.length > offset + limit, ...(r.truncated ? { truncated: true } : {}) };
   },
 
-  // The text is what the reader would show, made plain: cleaned as the reader cleans it, without
-  // what the message hides, links with their addresses.
+  // The text is what the reader shows (seen): cleaned as the reader cleans it and laid out as it
+  // lays it out, without what the message hides, made plain or as HTML. A message with no HTML
+  // gives its text either way.
   message: async a => {
-    const id = idOf(a), r = await bodyOf(id);
-    const html = shown(mail.cleanHtml(r.html || "", r)), text = a.html ? html : html ? pen.toText(html) : String(r.text || "");
+    const id = idOf(a), r = await bodyOf(id), html = mail.cleanHtml(r.html || "", r);
+    const got = html ? await seen(html) : null, text = got ? (a.html ? got.html : got.text) : String(r.text || "");
     const { snippet, attachments, ...row } = shape(r.message);
     if (!row.folder && shownRows.has(id)) row.folder = shape(shownRows.get(id)).folder;
     if (!shownRows.has(id)) rowsOut([r.message]);
@@ -535,7 +621,7 @@ const OPS = {
   composing: async a => {
     if (!isOpen()) return { open: false };
     const m = look(), person = p => p.name && p.name !== p.email ? `${noBidi(p.name)} <${p.email}>` : p.email;
-    const text = (m.html == null ? m.text : a.html ? pictured(shown(m.html), true) : pen.toText(pictured(shown(m.html), false))).replaceAll("\u200B", "");
+    const text = (m.html == null ? m.text : (await seen(pictured(m.html, !!a.html)))[a.html ? "html" : "text"]).replaceAll("\u200B", "");
     return { open: true, kind: m.kind, from: m.from, to: m.to.map(person), ...(m.cc.length ? { cc: m.cc.map(person) } : {}), ...(m.bcc.length ? { bcc: m.bcc.map(person) } : {}),
       subject: noBidi(m.subject), format: m.html != null ? "html" : "text", attachments: m.files.map(f => noBidi(f || "")), caret: m.caret,
       ...(m.selected ? { selected: m.selected.slice(0, 2000) } : {}), ...part(text, a.offset) };
@@ -639,7 +725,7 @@ const OPS = {
         const told = await Promise.all(listed.slice(0, DRAFTS_TOLD).map(async m => {
           const { snippet, folder, from, read, starred, ...row } = shape(m);
           let begins = "";
-          try { const r = await api.body(m.id), text = shown(mail.cleanHtml(r.html || "", r)); begins = (text ? pen.toText(text) : String(r.text || "")).slice(0, DRAFT_BEGINS); } catch { /* the row's own words tell of it */ }
+          try { const r = await api.body(m.id), html = mail.cleanHtml(r.html || "", r); begins = (html ? (await seen(html)).text : String(r.text || "")).slice(0, DRAFT_BEGINS); } catch { /* the row's own words tell of it */ }
           return { ...row, begins: begins || snippet };
         }));
         rowsOut(listed);
