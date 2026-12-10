@@ -267,7 +267,11 @@ async function suite(provider) {
     await undo();
     await until(async () => await rows("") === rowsBefore);
     const nowhereTo = await server.call("move_messages", { ids: [mover], to: "drafts" });
-    expect(nowhereTo.error && /not moved into Drafts or Sent/.test(nowhereTo.text), "Drafts is no place to move to: " + nowhereTo.text);
+    expect(nowhereTo.error && /not moved into Drafts?\./.test(nowhereTo.text), "Drafts is no place to move to: " + nowhereTo.text);
+    const toSent = await server.call("move_messages", { ids: [mover], to: "sent" });
+    expect(gm ? toSent.error && /not moved into Sent\./.test(toSent.text) : !toSent.error && toSent.value.moved.join() === mover,
+      (gm ? "Gmail's Sent takes no move: " : "Yahoo's Sent takes a move, as Yahoo's own client does: ") + toSent.text);
+    if (!gm) { await undo(); await until(async () => await rows("") === rowsBefore); }
 
     // folders: made and renamed, never deleted
     const made = await server.call("create_folder", { name: "From AI", parent: "Projects" });

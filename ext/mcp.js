@@ -664,10 +664,12 @@ const OPS = {
     return out;
   },
 
-  // Trash is a folder like another: a message moved there is in Trash, and can be moved back.
+  // Trash is a folder like another: a message moved there is in Trash, and can be moved back. The
+  // folders that take no move are the edition's (api.NO_MOVE_INTO), as for the user's drag and
+  // move picker.
   move: async a => {
     const dest = folderOf(a.to);
-    if (["DRAFT", "SENT"].includes(mail.folderType(dest))) throw new Error("Messages are not moved into Drafts or Sent.");
+    if (api.NO_MOVE_INTO.some(t => dest.types?.includes(t))) throw new Error(`Messages are not moved into ${mail.folderName(dest)}.`);
     return mail.move(await rowsFor(a.ids), dest);
   },
 
