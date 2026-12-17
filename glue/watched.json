@@ -5,24 +5,30 @@
     "renderFiles": "9637558ddb14e6328e40d5b8a8760478c4eb9166f4c042560fe0cbb36b3c6daa",
     "extractInline": "bd25f4db3a5ce4251a5a38e4355417e213e86fb3297e5d65bc688c0d47ddcb21"
   },
-  "mail.js": {
-    "setFlagRows": "b203be15855dacd41c4ec5575a0b487584c759afbf634790569b4299b9c161fc",
-    "moveRows": "74163d82009c7242987cdd6dd66315a3ed4d3022f8adefe47831d658616b88cf",
-    "inTurn": "c96e58756492e73fe1208d57d268b8177daf186fd56adebbe0f99a18e40b8dfd",
+  "actions.js": {
+    "setFlagRows": "93d48981ffcb0063e8329d66a0639cf6fb3af8026bfe45e36b597b2d42c988da",
+    "moveRows": "0d0bcd783551aef6bc05a341c2eca2f88fada25705029a56c04785b7ce00942a",
+    "inTurn": "eb092b0a9f20bcd4f5a94b0f271ec50c09aeb875055f512db845e4f9a418f614",
+    "run": "4a86a71d83b69ca3eab8363ad6d8debafbee2bd00a18c8285909ae7e26a1b758"
+  },
+  "writing.js": {
     "startCompose": "7af27cc1d43863b7e5b57141da7dca4ee7bb54a5a9c1475dd4098f43076c22a4",
-    "editDraft": "9afa86fa8c4e8f1e2166b8a6b2573d8b3e6b5520a62ff03a64fc36f49d064dd4",
+    "editDraft": "9afa86fa8c4e8f1e2166b8a6b2573d8b3e6b5520a62ff03a64fc36f49d064dd4"
+  },
+  "folders.js": {
     "createFolderIn": "d9556a0488cc416abe61007793a9996e2c098732a8a1f235360060889d50a0d0",
-    "renameFolderAsk": "04f9dbcb02207058bf00c08b881daec69de37b3c4d43cdda4d9ea478161322b3",
-    "run": "888f8b0443228a469c8d6d3b8339d400b70d33c201bfb522954b930d98a69629",
+    "renameFolderAsk": "04f9dbcb02207058bf00c08b881daec69de37b3c4d43cdda4d9ea478161322b3"
+  },
+  "reader.js": {
     "bodyDoc": "7ac0a69d952052a83cb97a479373383c5e94d1c08fb5e546458a8eb46ea3305d"
   },
   "rulerun.js": {
-    "runNow": "6454664f8a59b795cd0b7f85cdd03654b16878fe890091d93bd4d68148a2745a",
-    "apply": "6aeb0dedd6c5647caf17cc53428cbfd41d73edb312b54b2dd7962d86e495b9fd",
+    "runNow": "cffcfee81a21261ab2c86c72684a71f6392b90d4cae018b6c9bb20b118fcf013",
+    "apply": "a56b6263a316e632b8b63e69dd3d9062eb3ed303115b951fcebf1bb4295f3867",
     "mailOut": "8b8119dd3d738798b0e57488c164cf6b5cb873cf278f378ae7f486cafc4d4c49"
   },
   "rules.js": {
-    "normalize": "afe259966e5d3743db65ac397a4c88d15d6afb20783d34af93ae36505b520eda"
+    "normalize": "13b9032b9301dca0e00f851824131336dcddb9fa783f826758bd70fa26b32788"
   },
   "ruleview.js": {
     "rowHtml": "83469ab4ee967a9d2c11f1bc1a71d6c8101c5c93e1f4f3dc5ba7233d44da6a40",

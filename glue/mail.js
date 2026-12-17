@@ -1,13 +1,13 @@
 // ---------- AI access ----------
 // Appended to the app's mail.js by this repository's build (tools/build.js): it stands inside that
-// module and uses its functions by name, and the app's own source has none of it. It hands mcp.js
-// what the bridge needs of the mail page: what the folder pane holds, the reader's cleaning of a
-// message and the document it shows one in, the opening of the composer, of a saved draft and of
-// Settings, and the changes an assistant may make. Each change is made as the app's own action
-// makes it (the undo history's entry, the folder counts, the list, the address book), for
-// messages that need not be in the list; its entry in the undo history begins with "AI:". A
-// folder made or renamed has no entry, as in the folder pane. No function here sends a message,
-// deletes one for good or empties a folder.
+// module and uses its functions by name, and those of the app's other modules, which the build
+// imports here; the app's own source has none of it. It hands mcp.js what the bridge needs of the
+// mail page: what the folder pane holds, the reader's cleaning of a message and the document it
+// shows one in, the opening of the composer, of a saved draft and of Settings, and the changes an
+// assistant may make. Each change is made as the app's own action makes it (the undo history's
+// entry, the folder counts, the list, the address book), for messages that need not be in the list;
+// its entry in the undo history begins with "AI:". A folder made or renamed has no entry, as in the
+// folder pane. No function here sends a message, deletes one for good or empties a folder.
 // uses: $ api compose state run status plural pushUndo setFlagRows moveRows current rowIsDraft inTurn folderType folderName folderByType subfolders isHidden managed acctOf leafName parentPath checkFolderName renamePaths loadFolders renderFolders saveSettings loadList cleanHtml bodyDoc inlineImages hideReaderForCompose openSettings imagesLeft hist history showUndo undoOrRedo
 // watches: setFlagRows moveRows inTurn startCompose editDraft createFolderIn renameFolderAsk run bodyDoc
 {
