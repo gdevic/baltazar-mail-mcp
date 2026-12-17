@@ -8,7 +8,7 @@
 // entry, the folder counts, the list, the address book), for messages that need not be in the list;
 // its entry in the undo history begins with "AI:". A folder made or renamed has no entry, as in the
 // folder pane. No function here sends a message, deletes one for good or empties a folder.
-// uses: $ api compose state run status plural pushUndo setFlagRows moveRows current rowIsDraft inTurn folderType folderName folderByType subfolders isHidden managed acctOf leafName parentPath checkFolderName renamePaths loadFolders renderFolders saveSettings loadList cleanHtml bodyDoc inlineImages hideReaderForCompose openSettings imagesLeft hist history showUndo undoOrRedo
+// uses: $ api compose state run status plural pushUndo setFlagRows moveRows current rowIsDraft inTurn folderType folderName folderByType subfolders isHidden managed acctOf leafName parentPath checkFolderName renamePaths loadFolders renderFolders saveSettings loadList cleanHtml bodyDoc draftBody inlineImages hideReaderForCompose openSettings imagesLeft hist history showUndo undoOrRedo
 // watches: setFlagRows moveRows inTurn startCompose editDraft createFolderIn renameFolderAsk run bodyDoc
 {
   const ids = failed => (failed || []).map(f => String(f?.id ?? f));
@@ -89,13 +89,14 @@
     } catch (e) { if (!compose.isOpen()) hideReaderForCompose(false); throw e; }
   }
   // A saved draft opened in the composer as a click on it in Drafts opens it (editDraft), for a
-  // draft that need not be in the list: with its pictures in it and its attachments as files,
+  // draft that need not be in the list: its body as editDraft takes it (draftBody), without the
+  // text of a message the draft carries, with its pictures in it and its attachments as files,
   // since each save replaces the draft and they must travel with it again. Where a picture or an
   // attachment cannot be loaded the draft stays closed, and unchanged. A draft that quotes mail
   // loads none of that mail's remote pictures here, where no click of the user's asked for it.
   // Answers whether it opened.
   async function openDraft(id) {
-    const r = await api.body(id);
+    const r = await draftBody(id);
     r.html = await inlineImages(r.html, r, Infinity);
     const missing = imagesLeft(r.html, r);
     if (missing) throw new Error(`Could not load ${plural(missing, "picture")} of the draft, so it was not opened: saving it would leave ${missing === 1 ? "that picture" : "them"} out. The user can open it in the mail tab.`);
