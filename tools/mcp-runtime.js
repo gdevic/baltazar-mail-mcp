@@ -227,7 +227,7 @@ async function suite(provider) {
     const marked = await server.call("mark_messages", { ids: [unreadOne], read: true });
     expect(!marked.error && marked.value.read.changed.join() === unreadOne && !marked.value.read.failed.length && !("starred" in marked.value), "mark_messages marks a message read: " + marked.text);
     expect(await rows(".unread") === unreadBefore - 1 && Number(await count(inboxId)) === Number(inboxBefore) - 1, `the list and the folder's count show it at once: ${await rows(".unread")} unread rows, Inbox ${await count(inboxId)}`);
-    expect(/^Undo: AI: mark "Subject .*1" from Sender 1 read/.test(await undoSays()), "it is the undo history's newest entry, marked AI: " + await undoSays());
+    expect(/^Undo: AI: mark read: "Subject .*1" from Sender 1/.test(await undoSays()), "it is the undo history's newest entry, marked AI: " + await undoSays());
     expect(gm ? !labels(unreadOne).includes("UNREAD") : yahooAsked("messages.readFlagUpdate").some(e => e.includes(unreadOne) && /"read":true/.test(e)), "and the mailbox was told");
     await undo();
     expect(await until(async () => await rows(".unread") === unreadBefore && await count(inboxId) === inboxBefore), `Undo takes it back: ${await rows(".unread")} unread rows, Inbox ${await count(inboxId)}`);
@@ -254,7 +254,7 @@ async function suite(provider) {
 
     const moved = await server.call("move_messages", { ids: [mover], to: "projects" });
     expect(!moved.error && moved.value.folder === projects && moved.value.moved.join() === mover && !moved.value.failed.length, "move_messages moves to a folder named by its name: " + moved.text);
-    expect(await rows("") === rowsBefore - 1 && /^Undo: AI: move "Subject .*4" from Sender 4 to Projects/.test(await undoSays()), `the row leaves the list, and the move is in the undo history: ${await rows("")} rows, ${await undoSays()}`);
+    expect(await rows("") === rowsBefore - 1 && /^Undo: AI: move to Projects: "Subject .*4" from Sender 4/.test(await undoSays()), `the row leaves the list, and the move is in the undo history: ${await rows("")} rows, ${await undoSays()}`);
     expect(gm ? labels(mover).includes(projects) && !labels(mover).includes("INBOX") : yahooAsked("messages.move").some(e => e.includes(mover) && e.includes(`"folder":{"id":"${projects}"}`)), "the mailbox was told");
     const again = await server.call("move_messages", { ids: [mover], to: projects });
     expect(!again.error && !again.value.moved.length && again.value.already.join() === mover, "a message already there is said to be: " + again.text);
@@ -262,7 +262,7 @@ async function suite(provider) {
     expect(await until(async () => await rows("") === rowsBefore) && (gm ? labels(mover).includes("INBOX") && !labels(mover).includes(projects) : yahooAsked("messages.move").some(e => e.includes(mover) && e.includes(`"folder":{"id":"${inboxId}"}`))),
       `Undo moves it back: ${await rows("")} rows`);
     const binned = await server.call("move_messages", { ids: [mover], to: "trash" });
-    expect(!binned.error && binned.value.folder === trash && binned.value.moved.join() === mover && /AI: move .* to Trash/.test(await undoSays()), "a message moved to Trash is in Trash: " + binned.text);
+    expect(!binned.error && binned.value.folder === trash && binned.value.moved.join() === mover && /AI: move to Trash: /.test(await undoSays()), "a message moved to Trash is in Trash: " + binned.text);
     expect(gm ? labels(mover).includes("TRASH") && h.gmail.messages.has(mover) : !h.calls.some(c => /"method":"DELETE"/.test(JSON.stringify(c.envelope || ""))), "and nothing was deleted for good");
     await undo();
     await until(async () => await rows("") === rowsBefore);
