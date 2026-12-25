@@ -2,13 +2,14 @@
 // Appended to the app's mail.js by this repository's build (tools/build.js): it stands inside that
 // module and uses its functions by name, and those of the app's other modules, which the build
 // imports here; the app's own source has none of it. It hands mcp.js what the bridge needs of the
-// mail page: what the folder pane holds, the reader's cleaning of a message and the document it
-// shows one in, the opening of the composer, of a saved draft and of Settings, and the changes an
-// assistant may make. Each change is made as the app's own action makes it (the undo history's
+// mail page: what the folder pane holds and which mailbox each folder is of (the account's own, or
+// one the user added to it), the reader's cleaning of a message and the document it shows one in,
+// the opening of the composer, of a saved draft and of Settings, and the changes an assistant may
+// make. Each change is made as the app's own action makes it (the undo history's
 // entry, the folder counts, the list, the address book), for messages that need not be in the list;
 // its entry in the undo history begins with "AI:". A folder made or renamed has no entry, as in the
 // folder pane. No function here sends a message, deletes one for good or empties a folder.
-// uses: $ api compose state run status plural pushUndo setFlagRows moveRows current rowIsDraft inTurn folderType folderName folderByType subfolders isHidden managed acctOf leafName parentPath checkFolderName renamePaths loadFolders renderFolders saveSettings loadList cleanHtml bodyDoc draftBody inlineImages hideReaderForCompose openSettings imagesLeft hist history showUndo undoOrRedo
+// uses: $ api compose state run status plural pushUndo setFlagRows moveRows current rowIsDraft inTurn folderType folderName folderByType subfolders isHidden managed acctOf ofPrimary sameAcct sectionName ruleFolders leafName parentPath checkFolderName renamePaths loadFolders renderFolders saveSettings loadList cleanHtml bodyDoc draftBody inlineImages hideReaderForCompose openSettings imagesLeft hist history showUndo undoOrRedo
 // watches: setFlagRows moveRows inTurn startCompose editDraft createFolderIn renameFolderAsk run bodyDoc
 {
   const ids = failed => (failed || []).map(f => String(f?.id ?? f));
@@ -40,7 +41,7 @@
 
   // A folder made, or given another name: as New folder and Rename in the folder pane, which ask
   // for the name; here it is given. parent: the folder to make it in, or none.
-  const named = full => state.folders.find(f => f.name.toLowerCase() === full.toLowerCase());
+  const named = (full, acct) => state.folders.find(f => f.name.toLowerCase() === full.toLowerCase() && acctOf(f) === acct);
   async function createFolder(name, parent) {
     const where = parent ? parent.name : "", acct = acctOf(parent), why = checkFolderName(name, where, null, acct);
     if (why) throw new Error(why);
@@ -49,7 +50,7 @@
     await loadFolders(true);
     if (parent) { state.expanded.add(parent.name); saveSettings(); renderFolders(); }
     status(`AI: created folder "${name}"`);
-    return named(full) || null;
+    return named(full, acct) || null;
   }
   async function renameFolder(f, name) {
     if (!managed(f)) throw new Error("Only a folder of the user's own can be renamed.");
@@ -61,7 +62,7 @@
     renamePaths(f.name, to);
     await loadFolders(true);
     status(`AI: renamed "${was}" to "${name}"`);
-    return named(to) || null;
+    return named(to, acctOf(f)) || null;
   }
 
   // The composer opens a message by putting away the one that is open. An assistant's message
@@ -151,6 +152,11 @@
   import("./mcp.js").then(m => m.init({
     ready: () => state.signedIn, account: () => $("account").textContent,
     folders: () => state.folders, folderType, folderName, folderByType, subfolders, isHidden, cleanHtml, bodyDoc,
+    // A mailbox the user added to the account (a linked account) has folders of its own, among
+    // them an Inbox, a Draft, a Trash: the name its section of the folder pane has, for a folder
+    // of one ("" for the account's own); whether two folders are of one mailbox (none given: the
+    // account's own); the folder a message's row is in; and the folders the rules are given.
+    mailboxOf: f => f && !ofPrimary(f) ? sectionName(acctOf(f)) : "", sameBox: sameAcct, folderOfRow: m => state.byId.get(m?.folder?.id) || null, ruleFolders,
     setFlag: (rows, flag, value) => inTurn(() => setFlag(rows, flag, value)),
     move: (rows, dest) => inTurn(() => move(rows, dest)),
     createFolder: (name, parent) => inTurn(() => createFolder(name, parent)),

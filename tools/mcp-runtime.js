@@ -26,7 +26,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { pathToFileURL } = require("url");
-const { launch, watchdog, mcpServer } = require("./harness");
+const { launch, watchdog, mcpServer, accounts: mailAccounts } = require("./harness");
 const { APP } = require("./build.js");
 
 // A message that tries to speak to an assistant where its reader does not look, and is long. It
@@ -566,6 +566,48 @@ async function suite(provider) {
     await page.locator("#c-editor").press("Escape");
     expect(await until(async () => !(await composing())), "the user closes it again");
     expect(gm ? sentCount() === sentBefore : !h.calls.some(c => /send/i.test(c.name || "")), "nothing was sent");
+
+    // ---------- a mailbox the user added to the account (Yahoo): its folders say so, and its mail stays in them ----------
+    if (!gm) {
+      for (const f of h.folders) f.acctId = "1";
+      h.folders.push({ id: "70", acctId: "2", name: "Inbox", types: ["INBOX"], unread: 2, total: 8, highestModSeq: 1 }, { id: "71", acctId: "2", name: "Draft", types: ["DRAFT"], unread: 0, total: 0, highestModSeq: 1 },
+        { id: "72", acctId: "2", name: "Sent", types: ["SENT"], unread: 0, total: 3, highestModSeq: 1 }, { id: "73", acctId: "2", name: "Trash", types: ["TRASH"], unread: 0, total: 1, highestModSeq: 1 },
+        { id: "76", acctId: "2", name: "Receipts", types: ["USER"], unread: 0, total: 4, highestModSeq: 1 });
+      const answers = h.mock.handler;
+      h.mock.handler = q => q.uri.endsWith("/accounts") ? { responses: [{ id: q.top.id, httpCode: 200, response: { result: { accounts: [...mailAccounts, { id: "2", email: "other@gmail.com", type: "IMAPIN", isSending: true, description: "" }] } } }] } : answers?.(q);
+      // the tab loaded again finds the mailbox as a tab does that opens on an account that has one, and takes the place of its earlier connection
+      await page.reload();
+      await page.waitForSelector("#rows .row", { timeout: 15000 });
+      await marks("connected");
+      let all = [];
+      const box = "other@gmail.com";
+      expect(await until(async () => (all = (await server.call("list_folders")).value || []).some(f => f.mailbox === box), 30000), "the tab, loaded again, connects again and lists the folders of the mailbox, which has its address for a name: " + JSON.stringify(all.map(f => [f.id, f.mailbox || ""])));
+      const inboxes = all.filter(f => f.type === "inbox").map(f => `${f.id}:${f.mailbox || ""}`).sort().join();
+      expect(inboxes === `${inboxId}:,70:${box}` && all.filter(f => f.mailbox).map(f => f.id).sort().join() === "70,71,72,73,76" && all.filter(f => f.mailbox).every(f => f.mailbox === box),
+        "list_folders names the mailbox of each of its folders, and none for the account's own, which tells the two Inboxes apart: " + JSON.stringify(all.map(f => [f.id, f.type, f.mailbox || ""])));
+      const theirList = await server.call("list_messages", { folder: "70", limit: 2 }), ownList = await server.call("list_messages", { limit: 1 });
+      expect(!theirList.error && theirList.value.messages.length === 2 && theirList.value.messages.every(m => m.mailbox === box && m.folder === "70") && ownList.value.folder === inboxId && !("mailbox" in ownList.value.messages[0]),
+        "its messages name it too, by its folder's id, and inbox alone is the account's own: " + theirList.text.slice(0, 200));
+      const one = theirList.value.messages[0].id, movesBefore = yahooAsked("messages.move").length;
+      const mixed = await server.call("move_messages", { ids: [one, mover], to: "trash" });
+      const across = await server.call("move_messages", { ids: [one], to: "projects" });
+      const lacking = await server.call("move_messages", { ids: [one], to: "archive" });
+      expect(mixed.error && /more than one mailbox/.test(mixed.text) && across.error && /not moved between mailboxes/.test(across.text) && across.text.includes(box) && lacking.error && /has no archive folder/.test(lacking.text) && yahooAsked("messages.move").length === movesBefore,
+        "messages of two mailboxes, a folder of another mailbox and a system folder the mailbox lacks are refused, and the mailbox is not asked: " + [mixed.text, across.text, lacking.text].join(" | "));
+      const binned = await server.call("move_messages", { ids: [one], to: "trash" });
+      expect(!binned.error && binned.value.folder === "73" && binned.value.moved.join() === one && yahooAsked("messages.move").some(e => e.includes(one) && e.includes('"folder":{"id":"73"}')), "trash is the Trash of the message's own mailbox: " + binned.text);
+      await undo();
+      expect(await until(async () => yahooAsked("messages.move").some(e => e.includes(one) && e.includes('"folder":{"id":"70"}'))), "and Undo moves it back to that mailbox's Inbox");
+      const within = await server.call("move_messages", { ids: [one], to: "Receipts" });
+      expect(!within.error && within.value.folder === "76" && within.value.moved.join() === one, "a folder of its own mailbox takes it, by name: " + within.text);
+      await undo();
+      await until(async () => yahooAsked("messages.move").filter(e => e.includes(one) && e.includes('"folder":{"id":"70"}')).length === 2);
+      const noRule = await server.call("save_rule", { name: "Theirs", when: { arrive: ["70"] }, if: "from:x@example.com", then: [{ do: "read", value: true }] });
+      expect(noRule.error && /account's own mail only/.test(noRule.text) && !(await server.call("list_rules")).value.rules.some(r => r.name === "Theirs"), "a rule is not made for a folder of it: " + noRule.text);
+      const answered = await server.call("draft_message", { mode: "reply", id: one, body: "From their address.", open: false });
+      expect(!answered.error && lastSave().message.folder.id === "71" && lastSave().message.headers.from[0].email === "other@gmail.com" && lastSave().message.inReplyTo?.messageReference?.id === one,
+        "a reply to its mail goes from its address, and is saved in its Drafts: " + answered.text + " " + JSON.stringify([lastSave().message.folder, lastSave().message.headers.from]));
+    }
 
     // ---------- another code in the box: said in place; the server's code again: connected ----------
     await page.click("#mcp-mark");

@@ -209,13 +209,24 @@ function part(text, offset) {
 }
 const paging = a => ({ limit: whole(a.limit, 1, 50, 20), offset: whole(a.offset, 0, 1e6, 0) });
 const visible = () => mail.folders().filter(f => !mail.isHidden(f));
-const folderRow = f => ({ id: String(f.id), name: mail.folderName(f), type: FOLDER_TYPES[mail.folderType(f)] || "", unread: f.unread || 0, total: f.total || 0 });
+// A mailbox the user added to the account (at Yahoo, another address whose mail the account
+// fetches) has folders of its own, among them an Inbox, a Draft and a Trash, and its mail stays
+// in them. A folder of one says which (mailbox: the name its section of the folder pane has),
+// which tells its Inbox from the account's own; and so does a message in one (shaped).
+const boxOf = f => noBidi(mail.mailboxOf(f) || "");
+const boxSaid = f => boxOf(f) ? `the mailbox "${boxOf(f)}"` : "the account's own mailbox";
+const folderRow = f => ({ id: String(f.id), name: mail.folderName(f), type: FOLDER_TYPES[mail.folderType(f)] || "", unread: f.unread || 0, total: f.total || 0, ...(boxOf(f) ? { mailbox: boxOf(f) } : {}) });
 // The folder an assistant names: by its id, by the word for a system folder, or by its full name.
-function folderOf(want) {
+// The word or the name means the folder of the mailbox that home is of (a folder; none: the
+// account's own); a name that only another mailbox has means that mailbox's folder.
+function folderOf(want, home = null) {
   const w = String(want ?? "").trim(), low = w.toLowerCase(), all = visible();
   const type = Object.keys(FOLDER_TYPES).find(t => FOLDER_TYPES[t] === low);
-  const named = all.filter(f => mail.folderName(f).toLowerCase() === low);
-  const f = all.find(x => String(x.id) === w) || (type && mail.folderByType(type)) || (named.length === 1 ? named[0] : null);
+  const named = all.filter(f => mail.folderName(f).toLowerCase() === low), near = named.filter(f => mail.sameBox(f, home));
+  const byId = all.find(x => String(x.id) === w), typed = !byId && type ? mail.folderByType(type, home) : null;
+  // the word is not taken for the account's own folder of that kind where the mailbox has none
+  if (!byId && type && !typed && boxOf(home)) throw new Error(`${boxSaid(home)[0].toUpperCase()}${boxSaid(home).slice(1)} has no ${low} folder. list_folders gives its folders.`);
+  const f = byId || typed || (near.length === 1 ? near[0] : !near.length && named.length === 1 ? named[0] : null);
   if (!f) throw new Error(`No folder "${w.slice(0, 80)}". Give an id or a full name from list_folders, or inbox, drafts, sent, archive, spam or trash.`);
   return f;
 }
@@ -225,10 +236,11 @@ const leaf = v => String(v ?? "").trim().slice(0, 200);
 // The rows an assistant was shown, as the adapter gave them, so a later call that names one by
 // its id has the row to work from.
 const shownRows = new Map();
+const shaped = m => { const row = shape(m), box = boxOf(mail.folderOfRow(m)); return box ? { ...row, mailbox: box } : row; };
 function rowsOut(list) {
   for (const m of list) { shownRows.delete(m.id); shownRows.set(m.id, m); }
   while (shownRows.size > ROWS_KEPT) shownRows.delete(shownRows.keys().next().value);
-  return list.map(shape);
+  return list.map(shaped);
 }
 
 function idOf(a) {
@@ -481,9 +493,14 @@ const ARGS = {
 // ---------- rules ----------
 // A rule as an assistant reads it: its folders by name, its conditions as rule text, and what keeps
 // it from running in words. A rule made or changed by an assistant carries the mark of it
-// (glue/rules.js), which the Rules view shows.
-const refName = ref => { const f = rules.resolve(ref, mail.folders()); return f ? mail.folderName(f) : ref?.path || ""; };
-const refIn = name => { const f = folderOf(name); return { id: String(f.id), path: f.name, type: rules.typeOf(f) }; };
+// (glue/rules.js), which the Rules view shows. The rules act on the account's own mail, and are
+// given its folders only: a folder of a mailbox the user added to it is refused by name.
+const refName = ref => { const f = rules.resolve(ref, mail.ruleFolders()); return f ? mail.folderName(f) : ref?.path || ""; };
+const refIn = name => {
+  const f = folderOf(name);
+  if (boxOf(f)) throw new Error(`The rules act on the account's own mail only: ${mail.folderName(f)} is a folder of ${boxSaid(f)}, whose mail they leave alone.`);
+  return { id: String(f.id), path: f.name, type: rules.typeOf(f) };
+};
 function ruleOut({ rule: r, problems }, states = {}) {
   const s = states[r.id];
   return { id: r.id, name: noBidi(r.name), on: r.on, ready: !problems.length, problems: problems.map(p => p.text), sentence: rules.sentence(r, { name: refName }),
@@ -608,7 +625,7 @@ const OPS = {
   message: async a => {
     const id = idOf(a), r = await bodyOf(id), html = mail.cleanHtml(r.html || "", r);
     const got = html ? await seen(html) : null, text = got ? (a.html ? got.html : got.text) : String(r.text || "");
-    const { snippet, attachments, ...row } = shape(r.message);
+    const { snippet, attachments, ...row } = shaped(r.message);
     if (!row.folder && shownRows.has(id)) row.folder = shape(shownRows.get(id)).folder;
     if (!shownRows.has(id)) rowsOut([r.message]);
     return { ...row, attachments: filesOf(r).map(f => ({ part: String(f.partId), name: noBidi(f.filename || ""), type: typeOf(f), size: f.size || 0 })), ...part(text, a.offset) };
@@ -634,7 +651,7 @@ const OPS = {
     const r = await api.conversation(m);
     const all = r.messages.some(x => x.id === m.id) ? r.messages : [...r.messages, m];
     rowsOut(all);
-    return arrange(all, api.refsOf).map(({ row, depth }) => ({ ...shape(row), depth }));
+    return arrange(all, api.refsOf).map(({ row, depth }) => ({ ...shaped(row), depth }));
   },
 
   // The bytes go to the server apart from this answer, which names their length and SHA-256.
@@ -666,11 +683,22 @@ const OPS = {
 
   // Trash is a folder like another: a message moved there is in Trash, and can be moved back. The
   // folders that take no move are the edition's (api.NO_MOVE_INTO), as for the user's drag and
-  // move picker.
+  // move picker. The mail of a mailbox the user added to the account stays in that mailbox's
+  // folders, as in the app, since the mail service refuses a move to another's: the word for a
+  // system folder means the one of the messages' mailbox, and a move to a folder of another
+  // mailbox, or of several mailboxes' messages at once, is refused before anything is asked.
   move: async a => {
-    const dest = folderOf(a.to);
+    // What is no folder, or takes no move, is refused before the messages are read. With a
+    // mailbox added to the account, a name may be one that only the messages' mailbox tells.
+    let early = null;
+    try { early = folderOf(a.to); } catch (e) { if (!visible().some(f => boxOf(f))) throw e; }
+    if (early && api.NO_MOVE_INTO.some(t => early.types?.includes(t))) throw new Error(`Messages are not moved into ${mail.folderName(early)}.`);
+    const rows = await rowsFor(a.ids), home = mail.folderOfRow(rows[0]);
+    if (rows.some(m => !mail.sameBox(mail.folderOfRow(m), home))) throw new Error("The messages are of more than one mailbox, and each mailbox's mail is moved within its own folders, so nothing was moved. Move the messages of one mailbox at a time.");
+    const dest = folderOf(a.to, home);
+    if (!mail.sameBox(dest, home)) throw new Error(`Mail is not moved between mailboxes, so nothing was moved: the messages are in ${boxSaid(home)}, and ${mail.folderName(dest)} is a folder of ${boxSaid(dest)}. list_folders tells each folder's mailbox.`);
     if (api.NO_MOVE_INTO.some(t => dest.types?.includes(t))) throw new Error(`Messages are not moved into ${mail.folderName(dest)}.`);
-    return mail.move(await rowsFor(a.ids), dest);
+    return mail.move(rows, dest);
   },
 
   createFolder: async a => {
@@ -718,14 +746,18 @@ const OPS = {
     if (mode === "draft") {
       if (given(a.to) || given(a.cc) || given(a.bcc) || given(a.subject) || body.trim() || given(a.pictures) || given(a.attach)) throw new Error("open_draft opens a draft as it is: it takes no recipients, subject, body or files. To change the draft once it is open, use the mode continue or edit.");
       if (isOpen()) throw new Error("A message is being written in the mail tab, so it was left alone. Ask the user to finish or close it first; read_composer shows it, and the modes continue and edit change it.");
-      const drafts = mail.folderByType("DRAFT");
-      if (!drafts) throw new Error("This mailbox has no Drafts folder.");
-      const listed = (await api.list(drafts.id, DRAFTS_TOLD + 1, 0)).messages;
+      // the Drafts of the account, and of each mailbox the user added to it, which has its own
+      const boxes = mail.folders().filter(f => mail.folderType(f) === "DRAFT");
+      if (!boxes.length) throw new Error("This mailbox has no Drafts folder.");
+      // a Drafts that cannot be listed leaves the others to be opened from
+      const lists = await Promise.all(boxes.map(f => api.list(f.id, DRAFTS_TOLD + 1, 0).catch(e => ({ messages: [], failed: e }))));
+      if (lists.every(r => r.failed)) throw lists[0].failed;
+      const listed = boxes.length === 1 ? lists[0].messages : lists.flatMap(r => r.messages).sort((x, y) => (Number(y.headers?.date) || 0) - (Number(x.headers?.date) || 0));
       let id = String(a.id ?? "").trim();
       if (!id && !listed.length) throw new Error("Drafts is empty: there is no draft to open.");
       if (!id && listed.length > 1) {
         const told = await Promise.all(listed.slice(0, DRAFTS_TOLD).map(async m => {
-          const { snippet, folder, from, read, starred, ...row } = shape(m);
+          const { snippet, folder, from, read, starred, ...row } = shaped(m);
           let begins = "";
           try { const r = await api.body(m.id), html = mail.cleanHtml(r.html || "", r); begins = (html ? (await seen(html)).text : String(r.text || "")).slice(0, DRAFT_BEGINS); } catch { /* the row's own words tell of it */ }
           return { ...row, begins: begins || snippet };
@@ -734,7 +766,10 @@ const OPS = {
         return { opened: false, drafts: told, more: listed.length > DRAFTS_TOLD };
       }
       id ||= listed[0].id;
-      if (!listed.some(m => m.id === id) && String((await bodyOf(id)).message?.folder?.id ?? "") !== String(drafts.id)) throw new Error("That message is not a draft in Drafts. list_messages with the folder drafts lists the drafts.");
+      if (!listed.some(m => m.id === id)) {
+        const at = String((await bodyOf(id)).message?.folder?.id ?? "");
+        if (!boxes.some(f => String(f.id) === at)) throw new Error("That message is not a draft in Drafts. list_messages with the folder drafts lists the drafts.");
+      }
       let opened;
       try { opened = await mail.openDraft(id); } catch (e) { if (api.isGone(e)) throw new Error(GONE); throw e; }
       if (!opened) throw new Error("The composer could not be opened.");
