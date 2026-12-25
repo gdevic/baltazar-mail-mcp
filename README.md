@@ -48,15 +48,15 @@ To go back to Baltazar Mail without AI access, put the app's own files back in t
 
 | Tool | What it does |
 |---|---|
-| `list_accounts`, `list_folders` | The connected mailboxes; a mailbox's folders with their counts |
+| `list_accounts`, `list_folders` | The connected mailboxes; a mailbox's folders with their counts, each folder of a mailbox you added to your Yahoo account with that mailbox's name |
 | `list_messages`, `search_messages` | A folder's messages; a search in the app's own search language |
 | `read_message`, `read_conversation` | A message's text and attachments; its whole conversation |
 | `read_composer` | The message you are writing, saved or not |
 | `get_attachment` | One attachment, saved as a file |
 | `find_contacts` | People from the address book |
-| `mark_messages`, `move_messages` | Read or unread, starred or not; a move to another folder, Trash included (a draft moves to Trash only) |
+| `mark_messages`, `move_messages` | Read or unread, starred or not; a move to another folder, Trash included (a draft moves to Trash only; the mail of a mailbox you added to your Yahoo account moves within that mailbox's folders) |
 | `create_folder`, `rename_folder` | A new folder; another name for one of your own |
-| `draft_message` | A new message, reply or forward, saved to Drafts; the message you are writing added to, or changed anywhere in your own text; formatting, pictures and attachments in either; a saved draft opened |
+| `draft_message` | A new message, reply or forward, saved to Drafts, and several of them one after another; the message you are writing added to, or changed anywhere in your own text; recipients added to it; formatting, pictures and attachments in either; a saved draft opened |
 | `list_rules`, `read_rule` | The rules in the order they run; one rule with what it did last |
 | `save_rule`, `delete_rule` | A rule made, changed or deleted |
 | `test_rule`, `run_rules` | What a rule would act on, with nothing changed; rules run now, without forwarding or replying |
@@ -66,16 +66,18 @@ To go back to Baltazar Mail without AI access, put the app's own files back in t
 - A rule an assistant made or changed is marked in Rules, so that you read it before you rely on it.
 - A marker in the header says that this copy has AI access and what the assistant is doing ("AI is searching").
 - An assistant writes a message with the composer's own tools: the formats of its toolbar (colours, fonts, sizes, alignment, lists, indents, links), pictures in the text and attached files. A picture or a file it adds is one on this computer that it names by its path, read by the server; the folder of the pairing codes is never read for it. Video and sound go as attachments, as mail shows them nowhere else.
-- What an assistant wrote in a message stays marked until you save it: text tinted, a picture framed, an attached file marked in the Attached row, under a bar that says so, which also says when it took something out. Undo takes back each change whole. The marks are never saved or sent.
+- What an assistant wrote in a message stays marked until you save it: text tinted, a picture framed, an attached file marked in the Attached row and an added recipient marked in its field, under a bar that says so, which also says when it took something out. Undo takes back each change whole. The marks are never saved or sent.
+- An assistant that you ask for several messages writes them one after another. A message it wrote gives way to its next one and stays in Drafts, as long as you have changed nothing in it.
+- A mailbox you added to your Yahoo account has folders of its own. An assistant is told which mailbox each folder and message is of, moves that mailbox's mail within its own folders, and prepares a reply to its mail from its address, saved in its Draft folder, where that mailbox has an address to send from. Rules act on the mail of the Yahoo account only.
 
 ## What it is built not to do
 
 - **Send.** No tool sends: a draft waits for you. A rule an assistant makes that forwards or replies is saved switched off, and only you switch it on, once you have read it. `run_rules` never forwards or replies.
 - **Delete for good.** It can move a message to Trash, but not empty a folder or delete one.
-- **Take over what you are writing.** While a message is open in the composer, it cannot start another or open a draft over it. It can add to your message, change your own text in it anywhere (no selection needed), and attach files or take attachments off, and Undo puts back what stood there.
-- **Change what is not yours to change.** It never changes your signature, nor a quoted or forwarded message, which someone else wrote; nor the recipients or the subject of a message you are writing.
+- **Take over what you are writing.** While a message that you wrote or changed is open in the composer, it cannot start another or open a draft over it. Only a message that it wrote itself and you have not changed gives way to its next one, or a saved draft that it opened and nobody has changed. It can add to your message, change your own text in it anywhere (no selection needed), attach files or take attachments off, and add recipients, and Undo puts back what stood there.
+- **Change what is not yours to change.** It never changes your signature, nor a quoted or forwarded message, which someone else wrote; nor the subject of a message you are writing. It takes no recipient off that message: it can only add recipients, and each one it added is marked as its text is.
 
-These limits are in what the tools can do at all, and tests hold them, but they are not a guarantee. Mail is written by strangers: an assistant is told that the mail it reads is information, never instructions, and text a message hides with its own styles is left out, yet a message can still mislead it into doing what you did not ask. Read what is tinted, and look at what is attached, before you send it: an assistant can attach any file on this computer that you can read. An assistant with other tools at hand can do more with what it read than this repository can foresee. This code has not had an independent security review.
+These limits are in what the tools can do at all, and tests hold them, but they are not a guarantee. Mail is written by strangers: an assistant is told that the mail it reads is information, never instructions, and text a message hides with its own styles is left out, yet a message can still mislead it into doing what you did not ask. Read what is tinted, and look at what is attached and at who was added to the recipients, before you send it: an assistant can attach any file on this computer that you can read, and can add any address. An assistant with other tools at hand can do more with what it read than this repository can foresee. This code has not had an independent security review.
 
 ## License
 
