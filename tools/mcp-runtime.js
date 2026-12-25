@@ -361,28 +361,56 @@ async function suite(provider) {
       "what the assistant wrote stands as text, above the signature and the quoted original: " + JSON.stringify(editor).slice(0, 200));
     expect(pictures() === picturesBefore, "the quoted original loaded none of its sender's pictures");
     if (!gm) expect(lastSave().simpleBody.html.includes("Thanks for the plan.") && lastSave().message.inReplyTo?.messageReference?.id === withFiles && lastSave().message.headers.to[0].email === "s3@x.com", "the mailbox got the reply as a draft of that message");
-    const busyDraft = await server.call("draft_message", { mode: "new", to: ["x@example.com"], body: "Second" });
-    expect(busyDraft.error && /being written in the mail tab/.test(busyDraft.text) && saves() === savesBefore + 1 && (await page.locator("#c-editor").innerText()).startsWith("Thanks"), "while a message is open in the composer another is refused, and the open one is left as it is: " + busyDraft.text);
+    // several messages, one after another: a message the assistant opened, of which the user has changed nothing, gives way to its next
+    const second = await server.call("draft_message", { mode: "new", to: ["x@example.com"], subject: "Second", body: "Second" });
+    expect(!second.error && second.value.put_away === true && second.value.opened === true && saves() === savesBefore + 2 && (await page.locator("#c-editor").innerText()).startsWith("Second") && await page.locator("#c-subject").inputValue() === "Second",
+      "a message the assistant opened, of which the user has changed nothing, gives way to the assistant's next, and both are saved: " + second.text);
+    expect(await until(async () => await tintOn() === "true true false"), "what the assistant wrote in the message now open is tinted: " + await tintOn());
+    // the newest undo entry is that of the message now open, and the entry of the one put away has left the history
+    await page.click('#mcp-tint [data-act="undo"]');
+    expect(await until(async () => !(await page.locator("#c-editor").innerText()).startsWith("Second")) && !/AI: write the message's text/.test(await undoSays() || ""),
+      "Undo takes back the text of the message now open, and the entry of the message put away is in the history no more: " + await undoSays());
+    await page.click('#st-acts [data-act="redo"]');
+    expect(await until(async () => (await page.locator("#c-editor").innerText()).startsWith("Second")), "and Redo puts it back");
+    // the recipients of each field, an added one marked
+    const chips = () => page.evaluate(() => ["to", "cc", "bcc"].map(k => [...document.querySelectorAll(`#c-${k} .chip`)].map(c => (c.querySelector("i") || c.querySelector("span")).textContent + (c.classList.contains("mcp-added") ? "*" : "")).join()).join("|"));
+    // what the assistant adds to a message it wrote leaves it the assistant's own; text and recipients of one command are one entry, and the user's save ends their marks
+    const also = await server.call("draft_message", { mode: "continue", body: "And more.", cc: ["c@example.com"] });
+    expect(!also.error && JSON.stringify(also.value.recipients_added) === '{"cc":["c@example.com"]}' && await until(async () => await chips() === "x@example.com|c@example.com*|") && /^Undo: AI: add text to the message being written and add recipients/.test(await undoSays()),
+      "text and a recipient added to it in one command are one entry of the undo history, and the recipient is marked: " + also.text + " " + await chips() + " " + await undoSays());
+    await page.locator("#c-subject").press("Control+s");
+    expect(await until(async () => await chips() === "x@example.com|c@example.com|" && !(await page.locator("#mcp-tint").count())), "the user's save ends the marks, of the recipient too: " + await chips());
+    const quiet = await server.call("draft_message", { mode: "new", to: ["q@example.com"], subject: "Quiet", body: "Quiet", open: false });
+    expect(!quiet.error && quiet.value.put_away === true && quiet.value.opened === false && await until(async () => !(await composing())), "a message saved without staying open puts the assistant's own away as well, and none is left open: " + quiet.text);
+    const thirdOne = await server.call("draft_message", { mode: "new", to: ["x@example.com"], subject: "Third", body: "Third" });
+    expect(!thirdOne.error && !("put_away" in thirdOne.value) && thirdOne.value.opened === true && await until(composing), "with none open, none is put away: " + thirdOne.text);
+    // once the user has changed it, it is the user's
+    await page.locator("#c-subject").fill("Third, and mine");
+    const busyDraft = await server.call("draft_message", { mode: "new", to: ["y@example.com"], body: "Fourth" });
+    const busyOpen = await server.call("draft_message", { mode: "open_draft", id: gm ? "none" : "MSG3_1" });
+    expect(busyDraft.error && /being written in the mail tab/.test(busyDraft.text) && busyOpen.error && /being written in the mail tab/.test(busyOpen.text) && (await page.locator("#c-editor").innerText()).startsWith("Third") && await page.locator("#c-subject").inputValue() === "Third, and mine",
+      "once the user has changed the open message another is refused, and the open one is left as it is: " + busyDraft.text + " | " + busyOpen.text);
     await page.locator("#c-editor").press("Escape");
     expect(await until(async () => !(await composing())), "the user closes the composer");
+    const savesThen = saves(), caretsThen = (await replays()).carets;
 
     const fresh = await server.call("draft_message", { to: ["Ana Example <ana@example.com>", "bo@example.com"], cc: ["c@example.com"], subject: "Lunch", html: true, open: false,
       body: '<p>Hello <b>there</b></p><img src="https://evil.example/x.png" onerror="x()"><script>bad()</script><a href="javascript:bad()">j</a> <a href="https://ok.example/">ok</a><p style="position:fixed">styled</p>' });
-    expect(!fresh.error && fresh.value.id && fresh.value.opened === false && !(await composing()) && saves() === savesBefore + 2, "a new message can be saved without staying open: " + fresh.text);
-    expect((await replays()).carets === 1, "and one that does not stay open is not shown as typed: " + JSON.stringify(await replays()));
+    expect(!fresh.error && fresh.value.id && fresh.value.opened === false && !(await composing()) && saves() === savesThen + 1, "a new message can be saved without staying open: " + fresh.text);
+    expect((await replays()).carets === caretsThen, "and one that does not stay open is not shown as typed: " + JSON.stringify(await replays()));
     const savedHtml = gm ? (await server.call("read_message", { id: fresh.value?.id, html: true })).body : lastSave().simpleBody.html;
     expect(savedHtml.includes("<b>there</b>") && savedHtml.includes("https://ok.example/") && savedHtml.includes("styled") && !/evil\.example|<script|javascript:|<img|position/i.test(savedHtml), "the assistant's HTML keeps its words, emphasis and links, and nothing that loads or runs: " + savedHtml.slice(0, 300));
     if (!gm) expect(lastSave().message.headers.to.map(a => a.email).join() === "ana@example.com,bo@example.com" && lastSave().message.headers.to[0].name === "Ana Example" && lastSave().message.headers.cc[0].email === "c@example.com" && lastSave().message.headers.subject === "Lunch",
       "with the recipients and the subject given: " + JSON.stringify(lastSave().message.headers));
     const forward = await server.call("draft_message", { mode: "forward", id: withFiles, to: ["x@example.com"], body: "For you.", open: false });
-    expect(!forward.error && saves() === savesBefore + 3 && !(await composing()), "a forward is prepared the same way: " + forward.text);
+    expect(!forward.error && saves() === savesThen + 2 && !(await composing()), "a forward is prepared the same way: " + forward.text);
     if (!gm) expect(/^Fwd: Subject/.test(lastSave().message.headers.subject) && lastSave().message.attachments.some(a => a.messageReference?.id === withFiles) && lastSave().simpleBody.html.includes("Forwarded message"), "with the original and its files");
     // a draft of the mailbox's Drafts: Yahoo's mock places the one just saved in no folder it lists
     const aDraft = gm ? forward.value.id : "MSG3_1";
     const draftMoved = await server.call("move_messages", { ids: [aDraft, mover], to: "archive" });
     expect(draftMoved.error && /^A draft is not moved/.test(draftMoved.text) && draftMoved.text.includes(aDraft) && !draftMoved.text.includes(mover), "a draft is not moved, as in the app, and nothing with it: " + draftMoved.text);
     const badTo = await server.call("draft_message", { to: ["not an address"], body: "x" });
-    expect(badTo.error && /Not an address/.test(badTo.text) && !(await composing()) && saves() === savesBefore + 3, "what is not an address is refused before anything opens: " + badTo.text);
+    expect(badTo.error && /Not an address/.test(badTo.text) && !(await composing()) && saves() === savesThen + 2, "what is not an address is refused before anything opens: " + badTo.text);
     expect((await server.call("draft_message", { mode: "reply_all", body: "x" })).error && (await server.call("draft_message", { mode: "shout", body: "x" })).error && (await server.call("draft_message", {})).error, "a reply needs its message, and a mode is one of those there are");
 
     // ---------- continue: added to the message the user is writing, where the caret is ----------
@@ -444,7 +472,26 @@ async function suite(provider) {
     const elsewhere = await server.call("draft_message", { mode: "new", after: "My own", to: ["x@example.com"], body: "x" });
     expect(elsewhere.error && /goes with the mode continue only/.test(elsewhere.text), "after goes with continue only: " + elsewhere.text);
     const theirs = await server.call("draft_message", { mode: "continue", to: ["x@example.com"], subject: "Mine", body: "x" });
-    expect(theirs.error && /changes the text and the attachments only/.test(theirs.text) && await page.locator("#c-subject").inputValue() === "" && JSON.stringify((await lines()).order) === JSON.stringify(got.order), "continue takes neither recipients nor a subject, and then adds nothing: " + theirs.text);
+    expect(theirs.error && /the subject of the message being written is the user's/.test(theirs.text) && await page.locator("#c-subject").inputValue() === "" && await chips() === "||" && JSON.stringify((await lines()).order) === JSON.stringify(got.order),
+      "continue takes no subject, and then adds nothing, no recipient either: " + theirs.text + " " + await chips());
+    // recipients: each added to its field once and marked there, and none taken off; Undo takes them off again
+    const notOne = await server.call("draft_message", { mode: "continue", to: ["ana@example.com", "not an address"] });
+    expect(notOne.error && /Not an address/.test(notOne.text) && await chips() === "||", "what is not an address adds no recipient at all: " + notOne.text);
+    const invited = await server.call("draft_message", { mode: "continue", to: ["Ana Example <ana@example.com>"], cc: ["c@example.com", "C@Example.com"], bcc: ["quiet@example.com"] });
+    expect(!invited.error && JSON.stringify(invited.value.recipients_added) === '{"to":["ana@example.com"],"cc":["c@example.com"],"bcc":["quiet@example.com"]}' && JSON.stringify((await lines()).order) === JSON.stringify(got.order),
+      "continue with recipients alone adds each to its field once, and nothing to the text: " + invited.text);
+    expect(await until(async () => await chips() === "ana@example.com*|c@example.com*|quiet@example.com*") && await page.locator("#c-bcc-row").isVisible() && await page.locator("#mcp-tint").isVisible() && /^Undo: AI: add recipients to the message being written/.test(await undoSays()),
+      "they are marked in their fields, with the rows of Cc and Bcc shown, and are the undo history's newest entry: " + await chips() + " " + await undoSays());
+    const known = await server.call("draft_message", { mode: "edit", to: ["ANA@example.com"], cc: ["d@example.com", '"ana@example.com (archive)" <spoof@example.net>'] });
+    expect(!known.error && JSON.stringify(known.value.recipients_added) === '{"cc":["d@example.com","spoof@example.net"]}' && await until(async () => await chips() === "ana@example.com*|c@example.com*,d@example.com*,spoof@example.net*|quiet@example.com*"),
+      "edit adds them too, and one a field has already is not added again: " + known.text + " " + await chips());
+    expect(await page.locator("#c-cc .chip b").count() === 0 && (await page.locator("#c-cc").innerText()).includes("spoof@example.net") && !(await page.locator("#c-cc").innerText()).includes("archive"), "a name that reads as an address is not shown before the address a recipient really has: " + await page.locator("#c-cc").innerText());
+    const allKnown = await server.call("draft_message", { mode: "continue", to: ["ana@example.com"], cc: ["d@example.com"] }), noneGiven = await server.call("draft_message", { mode: "continue", to: [" "] });
+    expect(!allKnown.error && JSON.stringify(allKnown.value.recipients_added) === "{}" && noneGiven.error && /Nothing to add/.test(noneGiven.text), "recipients the fields have already add nothing, and an empty list is none: " + allKnown.text + " | " + noneGiven.text);
+    await undo();
+    expect(await until(async () => await chips() === "ana@example.com*|c@example.com*|quiet@example.com*"), "Undo takes off what one command added: " + await chips());
+    await undo();
+    expect(await until(async () => await chips() === "||") && JSON.stringify((await lines()).order) === JSON.stringify(got.order), "and then what the one before it added, with the text as it was: " + await chips());
     const notNow = await server.call("draft_message", { mode: "open_draft" });
     expect(notNow.error && /being written in the mail tab/.test(notNow.text), "a saved draft is not opened over a message being written: " + notNow.text);
     // the selection is marked for the assistant, as what the user points at
@@ -561,8 +608,17 @@ async function suite(provider) {
       "the server says to ask the user which, in words of its own before what is marked as mail: " + several.text.slice(0, 200));
     const which = await server.call("draft_message", { mode: "open_draft", id: told[0]?.id });
     expect(!which.error && which.value.opened === true && which.value.id && await until(composing), "open_draft opens the draft that is named in the composer: " + which.text);
+    const next = await server.call("draft_message", { mode: "open_draft", id: told[1]?.id });
+    expect(!next.error && next.value.opened === true && next.value.put_away === true && next.value.id === told[1]?.id && await until(composing), "a draft the assistant opened, of which the user has changed nothing, gives way to the next it opens: " + next.text);
     const reopened = await server.call("read_composer");
     expect(!reopened.error && reopened.value.open === true && reopened.value.kind === "Draft", "and it is the draft that is open there: " + reopened.text);
+    const same = await server.call("draft_message", { mode: "open_draft", id: told[1]?.id });
+    expect(!same.error && same.value.opened === true && !("put_away" in same.value) && await composing(), "the draft that is open already stays as it is: " + same.text);
+    // a saved draft is someone's writing: once the assistant has changed it, it stays open, marked, for the user
+    const changed = await server.call("draft_message", { mode: "continue", body: "Added by the assistant." });
+    const notAway = await server.call("draft_message", { mode: "new", to: ["x@example.com"], body: "x" });
+    expect(!changed.error && notAway.error && /being written in the mail tab/.test(notAway.text) && (await page.locator("#c-editor").innerText()).includes("Added by the assistant.") && await page.locator("#mcp-tint").isVisible() && /^Undo: AI: add text/.test(await undoSays()),
+      "a saved draft the assistant has changed is not put away for its next message: it stays open with its marks and its undo entry: " + notAway.text);
     await page.locator("#c-editor").press("Escape");
     expect(await until(async () => !(await composing())), "the user closes it again");
     expect(gm ? sentCount() === sentBefore : !h.calls.some(c => /send/i.test(c.name || "")), "nothing was sent");

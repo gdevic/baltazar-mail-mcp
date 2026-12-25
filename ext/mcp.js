@@ -20,7 +20,7 @@ import * as api from "./api.js";
 import { open, isCode, newCode, rowShaper, BACKOFF, LEVEL } from "./mcpwire.js";
 import { parse, check, nativeQuery, evaluate } from "./query.js";
 import { arrange } from "./thread.js";
-import { isOpen, close, parseAddrs } from "./compose.js";
+import { isOpen, close, holds as holdsDraft, parseAddrs } from "./compose.js";
 import * as contacts from "./contacts.js";
 import * as rules from "./rules.js";
 import * as rulerun from "./rulerun.js";
@@ -477,8 +477,15 @@ const namesIn = list => (Array.isArray(list) ? list : [list]).map(x => String(x 
 // with this many characters of how its text begins, for the user to be asked which.
 const DRAFTS_TOLD = 10, DRAFT_BEGINS = 400;
 const given = v => v != null && v !== "" && !(Array.isArray(v) && !v.length);
-// Addresses as an assistant gives them: a list, or a line, of "name <address>" or bare addresses.
-const people = v => given(v) ? parseAddrs(Array.isArray(v) ? v.join(", ") : String(v)) : null;
+// Addresses as an assistant gives them: a list, or a line, of "name <address>" or bare addresses;
+// null where none is given. A field shows a recipient's name before the address, and cuts a long
+// line short: a name that reads as an address, or is long, would hide the address the message
+// really goes to, so such a name is dropped, and the address stands by itself.
+const NAME_MAX = 60;
+const people = v => {
+  const got = given(v) ? parseAddrs(Array.isArray(v) ? v.join(", ") : String(v)) : [];
+  return got.length ? got.map(a => { const name = noBidi(a.name || "").trim(); return { ...a, name: name.includes("@") || name.length > NAME_MAX ? "" : name }; }) : null;
+};
 
 // The arguments each command takes. One that is not among them is refused, not passed over: it
 // comes from a server newer than this copy of the page, and it meant something there.
@@ -716,14 +723,19 @@ const OPS = {
   // signature, and for a reply or forward the quoted original), takes what the assistant wrote
   // and the files it attached, and saves to Drafts. It stays open for the user unless asked not
   // to, and what the assistant wrote is then shown as if typed (replay). A message the user is
-  // writing is never put away for it.
-  // The modes continue and edit are for that message instead, and are never taken unasked.
+  // writing is never put away for it. A message the assistant opened, of which the user has
+  // changed nothing since, is (free): the assistant's next message opens in its place, and the
+  // one before is in Drafts, so that an assistant asked for several messages writes one after
+  // another (the answer's put_away says so).
+  // The modes continue and edit are for the message being written instead, and are never taken
+  // unasked.
   // continue adds what the assistant wrote to the user's own text, after the line the caret is
   // in or the line the assistant names with after. edit changes the user's own text wherever the
   // assistant says, with no need of a selection: body takes the place of all of it, and edits
   // change words in it, over as many paragraphs as they run. glue/compose.js says exactly what
-  // each does. Neither changes the signature or a quoted or forwarded message, nor the
-  // recipients or the subject; both attach files (attach) and take attachments off (detach).
+  // each does. Neither changes the signature or a quoted or forwarded message, nor the subject;
+  // both attach files (attach), take attachments off (detach) and add recipients (to, cc, bcc:
+  // each address its field does not hold yet), and take no recipient off.
   // What one command did is one entry of the undo history, as the assistant's other changes
   // are, and is tinted until the user saves the message. The message stays open, and is saved as
   // the composer's own autosave saves it; where that fails the change is in the message all the
@@ -738,6 +750,17 @@ const OPS = {
     if (given(a.after) && mode !== "continue") throw new Error("after names a line of the message being written, and goes with the mode continue only.");
     if (given(a.edits) && mode !== "edit") throw new Error("edits change the message being written, and go with the mode edit only.");
     if (given(a.detach) && !writes) throw new Error("detach takes attachments off the message being written, and goes with the modes continue and edit only.");
+    // A message an assistant opened, of which the user has changed nothing since, gives way to
+    // the assistant's next; any other open message is the user's, and is left alone.
+    const free = () => !isOpen() || pen.untouched();
+    // The message that gives way: why nothing opened (failed), and, once the next has opened,
+    // the end of the replay and of the marks of the one before (done), which answers what the
+    // assistant is told of it.
+    const putAway = () => {
+      const was = isOpen();
+      return { was, failed: () => was && isOpen() ? "The message that was open could not be saved to Drafts, so it stays open and nothing was opened. The mail tab says why." : "The composer could not be opened.",
+        done: () => { if (was) { replaying?.(); typing = null; tinted = []; took.clear(); showTint(); } return was ? { put_away: true } : {}; } };
+    };
     // The mode open_draft opens a saved draft as the user's click on it in Drafts does, and
     // changes nothing of it. The draft is the one named, which must be in Drafts; or, with none
     // named, the only one there. With several there and none named, none is opened: the answer
@@ -745,7 +768,7 @@ const OPS = {
     // server tells the assistant to ask the user which.
     if (mode === "draft") {
       if (given(a.to) || given(a.cc) || given(a.bcc) || given(a.subject) || body.trim() || given(a.pictures) || given(a.attach)) throw new Error("open_draft opens a draft as it is: it takes no recipients, subject, body or files. To change the draft once it is open, use the mode continue or edit.");
-      if (isOpen()) throw new Error("A message is being written in the mail tab, so it was left alone. Ask the user to finish or close it first; read_composer shows it, and the modes continue and edit change it.");
+      if (!free()) throw new Error("A message is being written in the mail tab, so it was left alone. Ask the user to finish or close it first; read_composer shows it, and the modes continue and edit change it.");
       // the Drafts of the account, and of each mailbox the user added to it, which has its own
       const boxes = mail.folders().filter(f => mail.folderType(f) === "DRAFT");
       if (!boxes.length) throw new Error("This mailbox has no Drafts folder.");
@@ -770,15 +793,22 @@ const OPS = {
         const at = String((await bodyOf(id)).message?.folder?.id ?? "");
         if (!boxes.some(f => String(f.id) === at)) throw new Error("That message is not a draft in Drafts. list_messages with the folder drafts lists the drafts.");
       }
+      // the draft the assistant has open already stays as it is
+      if (isOpen() && holdsDraft(id)) return { id, opened: true };
+      const put = putAway();
       let opened;
-      try { opened = await mail.openDraft(id); } catch (e) { if (api.isGone(e)) throw new Error(GONE); throw e; }
-      if (!opened) throw new Error("The composer could not be opened.");
-      return { id, opened: true };
+      try { opened = await mail.openDraft(id, free); } catch (e) { if (api.isGone(e)) throw new Error(GONE); throw e; }
+      if (!opened) throw new Error(put.failed());
+      const out = { id, opened: true, ...put.done() };
+      pen.mine();
+      return out;
     }
     if (writes) {
       if (!isOpen()) throw new Error(`No message is being written in the mail tab to ${mode === "edit" ? "change" : "continue"}. To start one, use another mode.`);
-      if (given(a.to) || given(a.cc) || given(a.bcc) || given(a.subject)) throw new Error(`${a.mode} changes the text and the attachments only: the recipients and the subject of the message being written are the user's to change.`);
-    } else if (isOpen()) throw new Error("A message is being written in the mail tab, so it was left alone. Ask the user to finish or close it first; or, if the user asked you to change that message, use the mode continue or edit.");
+      if (given(a.subject)) throw new Error(`${a.mode} changes the text and the attachments and adds recipients: the subject of the message being written is the user's to change.`);
+    } else if (!free()) throw new Error("A message is being written in the mail tab, so it was left alone. Ask the user to finish or close it first; or, if the user asked you to change that message, use the mode continue or edit.");
+    // whom it is to, as far as given: read before anything is changed, so that what is not an address changes nothing
+    const who = { to: people(a.to), cc: people(a.cc), bcc: people(a.bcc) }, adds = !!(who.to || who.cc || who.bcc);
     if (given(a.pictures) && !a.html) throw new Error('Pictures go into HTML: give html true, and place each picture with <img src="its file name">.');
 
     // what is to go in, cleaned, and what of it was not kept
@@ -802,20 +832,26 @@ const OPS = {
 
     if (writes) {
       if (pictures.size && !pen.formatted()) throw new Error("The message being written is plain text, which holds no pictures, so nothing was changed. Ask the user to switch the composer to HTML, or attach the pictures instead.");
-      const out = {};
+      // a message the assistant wrote itself, with nothing of it changed since, stays its own with what it adds now
+      const out = {}, own = pen.untouched() && pen.made();
       let put = null, label, said;
       if (mode === "continue") {
-        if (!holds(html)) throw new Error(a.html && body.trim() ? "Nothing to add: the body holds nothing once what is not kept of its HTML is dropped." : "Nothing to add: give a body.");
+        // text to add, or only recipients
+        const says = holds(html);
+        if (!says && (given(a.body) || !adds)) throw new Error(a.html && body.trim() ? "Nothing to add: the body holds nothing once what is not kept of its HTML is dropped." : "Nothing to add: give a body, or recipients.");
+        if (!says && given(a.after)) throw new Error("after names the line that the body goes after, and no body was given.");
         pen.room({ bytes, remove: detach });
         // The line is named as read_composer shows it, which is with the caret's mark and, at its
         // start, with the marks that plain text gives a quoted line and a list's item.
         const after = given(a.after) ? unmarked(String(a.after)).replace(/^\s*(?:>\s?)*(?:(?:•|\d+\.)\s)?/, "") : null;
-        put = pen.add({ html, text, after });
-        [label, said] = ["AI: add text to the message being written", "AI: added text to the message being written"];
+        if (says) {
+          put = pen.add({ html, text, after });
+          [label, said] = ["AI: add text to the message being written", "AI: added text to the message being written"];
+        }
       } else {
         const rewrites = given(a.body), corrects = given(a.edits);
         if (rewrites && corrects) throw new Error("Give body, which takes the place of all the user's own text, or edits, which change words in it; not both.");
-        if (!rewrites && !corrects && !files.length && !detach.length) throw new Error("Nothing to change: give body, edits, attach or detach.");
+        if (!rewrites && !corrects && !files.length && !detach.length && !adds) throw new Error("Nothing to change: give body, edits, attach, detach or recipients.");
         if (rewrites && !holds(html)) throw new Error("Nothing to put in place of the user's text: the body holds nothing once what is not kept of its HTML is dropped.");
         pen.room({ bytes, remove: detach });
         if (rewrites) {
@@ -828,36 +864,47 @@ const OPS = {
         }
       }
       const filed = files.length || detach.length ? pen.files({ add: files, remove: detach }) : null;
-      if (!put) [label, said] = ["AI: change the attachments", "AI: changed the attachments"];
+      // the recipients given that the message did not have yet, each added to its field
+      const sent = adds ? pen.recipients(who) : null;
+      if (sent) out.recipients_added = sent.added;
+      if (!put && filed) [label, said] = ["AI: change the attachments", "AI: changed the attachments"];
+      if (!put && !filed) [label, said] = ["AI: add recipients to the message being written", "AI: added recipients to the message being written"];
+      else if (sent?.undo) [label, said] = [`${label} and add recipients`, `${said} and added recipients`];
       if (put?.wrote !== undefined) replay(put.wrote);
       else if (put?.ranges) { replaying?.(); for (const range of put.ranges()) tint(range); }
-      record([put, filed], [edits.some(e => !holds(e.html) && !e.text.trim()) ? put : null, detach.length ? filed : null], label, said);
+      record([put, filed, sent], [edits.some(e => !holds(e.html) && !e.text.trim()) ? put : null, detach.length ? filed : null], label, said);
+      showTint();
+      // as it stands now, before the save: what the user changes while that runs is the user's
+      if (own) pen.mine(true);
       const why = await pen.save(true);
       if (!why) mail.draftsChanged();
       return told({ id: pen.savedId(), opened: true, ...out, ...(why ? { unsaved: why } : {}) }, filed);
     }
 
     const id = mode === "new" ? null : idOf(a);
-    const to = people(a.to), cc = people(a.cc), bcc = people(a.bcc);
+    const { to, cc, bcc } = who;
     if (mode === "new" && !to && !holds(html) && !String(a.subject ?? "").trim() && !files.length) throw new Error("Nothing to draft: give recipients, a subject, a body or files.");
-    const focused = document.activeElement;
+    const focused = document.activeElement, away = putAway();
     let opened;
-    try { opened = await mail.openComposer(mode, id); } catch (e) { if (api.isGone(e)) throw new Error(GONE); throw e; }
-    if (!opened) throw new Error("The composer could not be opened.");
+    try { opened = await mail.openComposer(mode, id, free); } catch (e) { if (api.isGone(e)) throw new Error(GONE); throw e; }
+    if (!opened) throw new Error(away.failed());
+    const before = away.done();
     // what is known only once the composer is open: its format, and what the message carries
     try {
       if (pictures.size && !pen.formatted()) throw new Error("The composer writes new messages as plain text, which holds no pictures, so nothing was drafted. Ask the user to switch the composer to HTML, or attach the pictures instead.");
       pen.room({ bytes });
-    } catch (e) { await close(false); focused?.focus?.(); throw e; }
+    } catch (e) { await close(false); focused?.focus?.(); throw away.was ? new Error(`${e.message} The message that was open before was put away, and is in Drafts.`) : e; }
     const put = pen.fill({ to, cc, bcc, subject: a.subject == null ? null : String(a.subject), html, text });
     const filed = files.length ? pen.files({ add: files }) : null;
     if (a.open !== false) {
       replay(put.wrote);        // begun before the editor is next painted, so the text is not seen whole first
       record([put.undo ? put : null, filed], [], filed ? "AI: write the message and attach files" : "AI: write the message's text", filed ? "AI: wrote the message and attached files" : "AI: wrote the message's text");
     }
+    // the assistant's own as it stands now, before the save: what the user changes while that runs is the user's
+    pen.mine(true);
     const why = await pen.save();
     if (why) throw new Error(`The message is open in the mail tab but could not be saved to Drafts: ${why}`);
-    const out = told({ id: pen.savedId(), opened: a.open !== false }, filed);
+    const out = told({ id: pen.savedId(), opened: a.open !== false, ...before }, filed);
     if (!out.opened) { await close(false); focused?.focus?.(); }
     mail.draftsChanged();
     return out;
@@ -971,7 +1018,7 @@ function tint(range) {
 function untint() {
   tinted = []; took.clear();
   for (const img of $("c-editor").querySelectorAll(`img.${ADDED}`)) { img.classList.remove(ADDED); if (!img.classList.length) img.removeAttribute("class"); }
-  pen?.unmarkFiles();
+  pen?.unmark();
   showTint();
 }
 function showTint() {
@@ -980,7 +1027,7 @@ function showTint() {
   if (!open) took.clear();
   const marked = typing && open ? [...tinted, typing] : tinted;
   if (marked.length) CSS.highlights.set(ADDED, new Highlight(...marked)); else CSS.highlights?.delete(ADDED);
-  const added = !!marked.length || (open && !!$("c-editor").querySelector(`img.${ADDED}`)) || (open && !!pen?.filesMarked());
+  const added = !!marked.length || (open && !!$("c-editor").querySelector(`img.${ADDED}`)) || (open && !!pen?.marked());
   if (!added && !took.size) { $("mcp-tint")?.remove(); return; }
   if (!$("mcp-tint")) {
     const undo = el("button", { type: "button", textContent: "Undo", title: "Take back what the assistant changed last" });

@@ -23,8 +23,8 @@ export const WIRE = 1;
 // 2: what the user has selected corrected in place, or rewritten. 3: the mail rules listed, read,
 // made, changed, deleted, tested and run, and what they did read. 4: the user's own text changed
 // anywhere, with no selection, in the toolbar's formats and with pictures, and files attached
-// and attachments taken off.
-export const LEVEL = 4;
+// and attachments taken off. 5: recipients added to the message being written.
+export const LEVEL = 5;
 // How long the tab waits before it looks for a server again (ms): each wait once, then the last.
 export const BACKOFF = [1000, 3000, 10000, 30000];
 

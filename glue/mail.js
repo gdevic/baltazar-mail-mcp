@@ -65,24 +65,27 @@
     return named(to, acctOf(f)) || null;
   }
 
-  // The composer opens a message by putting away the one that is open. An assistant's message
-  // is never opened over the user's: mcp.js refuses while one is open, and since what is loaded
-  // first takes time, in which the user may start one, it is asked again just before the opening.
+  // The composer opens a message by putting away the one that is open, which it saves to Drafts.
+  // An assistant's message is never opened over the user's: mcp.js refuses while a message is open
+  // that is not the assistant's own to put away (free tells), and since what is loaded first takes
+  // time, in which the user may start one, it is asked again just before the opening.
   const STARTED = "A message was started in the mail tab meanwhile, so it was left alone and nothing was opened.";
   // The composer opened as Reply, Reply all, Forward or New opens it (startCompose), for a
   // message that need not be the one in the reader. The quoted original loads none of the
   // sender's remote pictures. Answers whether it opened.
-  async function openComposer(mode, id) {
+  async function openComposer(mode, id, free) {
     const me = $("account").textContent;
     hideReaderForCompose(true);
     try {
       let opened;
-      if (mode === "new") opened = await compose.open({ mode, myEmail: me });
-      else {
+      if (mode === "new") {
+        if (!free()) throw new Error(STARTED);
+        opened = await compose.open({ mode, myEmail: me });
+      } else {
         const body = await api.body(id);
         body.source = body.html;
         body.html = await inlineImages(cleanHtml(body.html, body), body);
-        if (compose.isOpen()) throw new Error(STARTED);
+        if (!free()) throw new Error(STARTED);
         opened = await compose.open({ mode, message: body.message, body, images: false, myEmail: me });
       }
       hideReaderForCompose(compose.isOpen());
@@ -96,7 +99,7 @@
   // attachment cannot be loaded the draft stays closed, and unchanged. A draft that quotes mail
   // loads none of that mail's remote pictures here, where no click of the user's asked for it.
   // Answers whether it opened.
-  async function openDraft(id) {
+  async function openDraft(id, free) {
     const r = await draftBody(id);
     r.html = await inlineImages(r.html, r, Infinity);
     const missing = imagesLeft(r.html, r);
@@ -109,7 +112,7 @@
         return new File([x.bytes], a.filename || x.filename || "attachment", { type: x.type || "application/octet-stream" });
       }));
     } catch (e) { throw new Error(`Could not load the draft's attachments, so it was not opened (it is unchanged): ${e.message}`); }
-    if (compose.isOpen()) throw new Error(STARTED);
+    if (!free()) throw new Error(STARTED);
     hideReaderForCompose(true);
     try {
       const opened = await compose.open({ mode: "draft", message: r.message, body: r, files, partIds: atts.map(a => a.partId), myEmail: $("account").textContent, images: false });

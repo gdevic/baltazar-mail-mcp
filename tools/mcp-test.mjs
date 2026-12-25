@@ -297,8 +297,22 @@ let mine = await tab(ops);
   ok(relative.error && /not a full path/.test(relative.text) && missing.error && /no file at/.test(missing.text) && folder.error && /not a file/.test(folder.text) && codes.error && /pairing codes/.test(codes.text) && got.length === asked,
     "a path that is not full, a file that is not there, a folder and the folder of the pairing codes are refused, and the tab is not asked: " + [relative.text, missing.text, folder.text, codes.text].map(t => t.slice(0, 50)).join(" | "));
   fs.rmSync(dir, { recursive: true, force: true });
+  const people = await first.call("draft_message", { account: "gmail", mode: "continue", cc: ["a@example.com"] });
+  ok(people.error && /older copy of Baltazar Mail's AI access/.test(people.text) && got.length === asked, "recipients for the message being written are not asked of a copy of the page that does not add them: " + people.text.slice(0, 80));
   await newest.stop();
   ok(await until(async () => !(await first.call("list_folders")).error, 25000), "and that tab, gone, stops counting");
+}
+
+// ---------- recipients for the message being written ----------
+{
+  const got = [];
+  const able = await tab({ draft: async args => { got.push(args); return { id: "D5", opened: true, recipients_added: { cc: ["a@example.com"] } }; } }, { account: "five@gmail.example", provider: "gmail", level: 5 });
+  const added = await first.call("draft_message", { account: "gmail", mode: "continue", cc: ["a@example.com"] });
+  ok(!added.error && added.value.recipients_added?.cc?.[0] === "a@example.com" && got.at(-1)?.mode === "continue" && got.at(-1).cc?.[0] === "a@example.com" && !("to" in got.at(-1) && got.at(-1).to != null),
+    "a copy of the page that adds recipients is asked to, with the fields given: " + added.text.slice(0, 120));
+  // stopped as soon as its answer is in, which may be before it asked for its next command
+  await able.stop();
+  ok(await until(async () => !(await first.call("list_folders")).error, 25000), "and a tab that goes right after it answered stops counting too");
 }
 
 // ---------- a second server relays, then takes the port ----------

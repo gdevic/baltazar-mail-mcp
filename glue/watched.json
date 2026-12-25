@@ -3,7 +3,9 @@
     "openNow": "3d51da69c25a1cbb51e06eb03ce8ce718726d830d4602754e98d12f550ee3b39",
     "saveNow": "3394da3400d8cefe5ec0d8f3e0bb851665812de4108c84c2fa87eec636b12b4d",
     "renderFiles": "9637558ddb14e6328e40d5b8a8760478c4eb9166f4c042560fe0cbb36b3c6daa",
-    "extractInline": "bd25f4db3a5ce4251a5a38e4355417e213e86fb3297e5d65bc688c0d47ddcb21"
+    "extractInline": "bd25f4db3a5ce4251a5a38e4355417e213e86fb3297e5d65bc688c0d47ddcb21",
+    "close": "206cdc340161331e49bd5ab5d369b76df8ad03c5c5f259597e8a60d023df3150",
+    "shut": "dcab96f3fbcd9ab77602eba13a2fe3f6bf02fa6a3ef8e8ac1c151be310c38f55"
   },
   "actions.js": {
     "setFlagRows": "93d48981ffcb0063e8329d66a0639cf6fb3af8026bfe45e36b597b2d42c988da",

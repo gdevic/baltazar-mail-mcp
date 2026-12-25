@@ -4,11 +4,13 @@
 // mcp.js the composer's conversion of HTML to plain text, the choices its toolbar offers, and
 // what an assistant's draft needs of the open composer: to put its recipients, subject and text
 // into a message it opened, to read the message the user is writing, to add to it, to change the
-// user's own text in it anywhere, to attach files and take attachments off, and to save to
-// Drafts. The signature and a quoted or forwarded message are never changed here. Nothing here
-// sends a message or discards one.
+// user's own text in it anywhere, to attach files and take attachments off, to add recipients, to
+// save to Drafts, and to tell whether the open message is one it opened that the user has not
+// changed since. The signature and a quoted or forwarded message are never changed here, no
+// recipient is taken off a message, and its subject is set only as it opens. Nothing here sends
+// a message or discards one.
 // uses: $ api draft dirty fields accounts editorSafe toText saveNow splitQuote CARET_HOLD withFiles renderFiles carried FORE BACK fontEntry
-// watches: openNow saveNow renderFiles extractInline
+// watches: openNow saveNow renderFiles extractInline close shut
 {
   // ---------- whose text is whose ----------
   // An assistant's text goes into the user's own text, and changes only that: never the
@@ -348,15 +350,16 @@
 
   // ---------- what an assistant did can be taken back ----------
   // undo and redo, for the message the change was made in and while that is the one being
-  // written (alive); each saves as the composer's own autosave does. back and again are the
+  // written (alive), in the format it was made in unless the change is of none (anyFormat: the
+  // recipients); each saves as the composer's own autosave does. back and again are the
   // changes themselves, for together. range answers the range of the editor that holds what was
   // written now, or null when none of it is there (or the message is written as plain text).
-  function steps(back, again, range = () => null) {
+  function steps(back, again, range = () => null, { anyFormat = false } = {}) {
     const mine = draft, wasHtml = !!draft.html;
     const alive = () => draft === mine;
     const step = change => async () => {
       if (!alive()) throw new Error("The message it was written into is no longer being written.");
-      if (!!draft.html !== wasHtml) throw new Error("The message was switched between formatted and plain text since, so what was written was left as it is.");
+      if (!anyFormat && !!draft.html !== wasHtml) throw new Error("The message was switched between formatted and plain text since, so what was written was left as it is.");
       change();
       dirty = true;
       await saveNow(true, { tick: true });
@@ -424,6 +427,32 @@
     const freed = attachmentsNamed(remove).reduce((s, [, , size]) => s + size, 0), limit = api.LIMITS.messageBytes;
     if (carried() - freed + bytes > limit) throw new Error(`A message carries at most ${Math.round(limit / 1048576)} MB of attachments and pictures, and this would take it over, so nothing was changed.`);
   }
+
+  // ---------- recipients ----------
+  // The recipients an assistant added to a message being written, which their fields mark as the
+  // text it wrote is tinted, until the user saves the message. A field draws its recipients anew
+  // at each change, in the order of its list, and they are marked again each time.
+  const KINDS = ["to", "cc", "bcc"];
+  let aiPeople = new WeakSet();
+  const markPeople = () => { for (const k of KINDS) for (const [i, chip] of [...$(`c-${k}`).querySelectorAll(".chip")].entries()) chip.classList.toggle("mcp-added", aiPeople.has(fields[k]?.list[i])); };
+  for (const k of KINDS) new MutationObserver(markPeople).observe($(`c-${k}`), { childList: true });
+  // The fields drawn again, and the rows of Cc and Bcc shown once either holds someone.
+  function showPeople() {
+    for (const k of KINDS) fields[k].render();
+    if (!fields.cc.isEmpty() || !fields.bcc.isEmpty()) for (const id of ["c-cc-row", "c-bcc-row"]) $(id).classList.remove("hidden");
+  }
+
+  // ---------- a message of the assistant's own ----------
+  // A message an assistant opened is the assistant's to put away while nothing of it has been
+  // changed since: the assistant's next message then opens in its place, as the composer opens
+  // any message over another, with the one before in Drafts. What tells is all the message
+  // holds (held), against what it held when the assistant last left it (own). made: the
+  // assistant wrote the message itself (a new one, a reply, a forward), so what it adds to it
+  // later leaves it the assistant's; a saved draft it opened is someone's writing, and what the
+  // assistant changes in that stays open, marked, for the user.
+  let own = null;
+  const held = () => JSON.stringify([draft.html ? $("c-editor").innerHTML : $("c-text").value, $("c-from").value, $("c-subject").value,
+    KINDS.map(k => [fields[k].list.map(a => [a.name, a.email]), fields[k].input.value]), draft.files.map(f => [f.name, f.size]), draft.refs.map(r => r.filename)]);
 
   import("./mcp.js").then(m => m.composer({
     toText,
@@ -625,10 +654,41 @@
       };
       return { attached: put.map(f => f.name), detached: taken.map(([list, x]) => list === "files" ? x.name : x.filename), ...steps(back, again) };
     },
-    // Whether the Attached row marks a file the assistant attached; and the marking ended, when
-    // the user saves the message.
-    filesMarked: () => !!draft?.files.some(f => aiFiles.has(f)),
-    unmarkFiles: () => { aiFiles.clear(); markFiles(); },
+    // Recipients added to the message being written (to, cc, bcc: lists of { name, email }, or
+    // null): each address that its field does not hold yet, after those it holds. No recipient
+    // is taken off, and nothing else of the message changes. Answers the addresses added, by
+    // field (added, which is empty where the fields held them all), and what steps answers: undo
+    // takes off those of them that are still there, and redo puts back those not there.
+    recipients(lists) {
+      const put = [];
+      for (const k of KINDS) for (const a of lists[k] || []) {
+        if (fields[k].list.some(x => x.email.toLowerCase() === a.email.toLowerCase())) continue;
+        const one = { name: a.name || "", email: a.email };
+        fields[k].list.push(one);
+        aiPeople.add(one);
+        put.push([k, one]);
+      }
+      const added = Object.fromEntries(KINDS.map(k => [k, put.filter(([f]) => f === k).map(([, a]) => a.email)]).filter(([, list]) => list.length));
+      if (!put.length) return { added };
+      showPeople();
+      dirty = true;
+      const back = () => { for (const [k, one] of put) { const i = fields[k].list.indexOf(one); if (i >= 0) fields[k].list.splice(i, 1); } showPeople(); };
+      const again = () => {
+        for (const [k, one] of put) if (!fields[k].list.some(x => x.email.toLowerCase() === one.email.toLowerCase())) { fields[k].list.push(one); aiPeople.add(one); }
+        showPeople();
+      };
+      return { added, ...steps(back, again, undefined, { anyFormat: true }) };
+    },
+    // Whether the Attached row marks a file the assistant attached, or a field a recipient it
+    // added; and the marking ended, when the user saves the message.
+    marked: () => !!draft && (draft.files.some(f => aiFiles.has(f)) || KINDS.some(k => fields[k].list.some(a => aiPeople.has(a)))),
+    unmark: () => { aiFiles.clear(); aiPeople = new WeakSet(); markFiles(); markPeople(); },
+    // The open message is the assistant's own from here on, as it stands (mine; made: it wrote
+    // the message itself); whether it still is, the one the assistant left with nothing of it
+    // changed since (untouched); and whether it is one the assistant wrote itself (made).
+    mine: (made = false) => { own = draft ? { draft, held: held(), made } : null; },
+    untouched: () => !!draft && own?.draft === draft && own.held === held(),
+    made: () => !!draft && own?.draft === draft && own.made,
     // The message being written, as it stands, for an assistant to read; nothing of it is
     // changed. Its text is the editor's HTML (html), or what the plain text box holds (text),
     // with marks put into it: caret where the caret is, or from and to around what is selected.
