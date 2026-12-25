@@ -282,6 +282,9 @@ function route(path, body, { origin, ext, answer, res }) {
       return hand(tab);
     }
     if (path === "/done") {
+      // the command is answered, so the tab is at work no longer: one that never asks for its next
+      // command has the silence a tab is allowed, and is swept
+      tab.busy = false; tab.handed = null;
       const p = pending.get(String(m.id));
       if (p && p.tab === tab) {
         pending.delete(String(m.id)); clearTimeout(p.timer);
