@@ -1,7 +1,7 @@
 {
   "compose.js": {
-    "openNow": "a1fd03e0330bea6c31e1688502f087b0cb748c1b59d0aa0eab1af95865510b20",
-    "saveNow": "2e47f715c518bbf55a953da1889188636fefed13df2ba017cc184e88d8c9a9ae",
+    "openNow": "3d51da69c25a1cbb51e06eb03ce8ce718726d830d4602754e98d12f550ee3b39",
+    "saveNow": "3394da3400d8cefe5ec0d8f3e0bb851665812de4108c84c2fa87eec636b12b4d",
     "renderFiles": "9637558ddb14e6328e40d5b8a8760478c4eb9166f4c042560fe0cbb36b3c6daa",
     "extractInline": "bd25f4db3a5ce4251a5a38e4355417e213e86fb3297e5d65bc688c0d47ddcb21"
   },
@@ -23,7 +23,7 @@
     "bodyDoc": "7ac0a69d952052a83cb97a479373383c5e94d1c08fb5e546458a8eb46ea3305d"
   },
   "rulerun.js": {
-    "runNow": "cffcfee81a21261ab2c86c72684a71f6392b90d4cae018b6c9bb20b118fcf013",
+    "runNow": "516fbc20543941a227ccabba66d9610b1441a605b9dbe59c55abb1393852764d",
     "apply": "8209826851d5829437dd7fbe85ae99fb4409f3b06d320aaa02a8d94bc43cdd78",
     "mailOut": "8b8119dd3d738798b0e57488c164cf6b5cb873cf278f378ae7f486cafc4d4c49"
   },
