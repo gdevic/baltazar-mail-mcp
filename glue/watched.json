@@ -1,6 +1,6 @@
 {
   "compose.js": {
-    "openNow": "3d51da69c25a1cbb51e06eb03ce8ce718726d830d4602754e98d12f550ee3b39",
+    "openNow": "dcef36f5e800ba1f9772a80d0e5ae97a319f7b89936f0116918f35dad587eb81",
     "saveNow": "3394da3400d8cefe5ec0d8f3e0bb851665812de4108c84c2fa87eec636b12b4d",
     "renderFiles": "9637558ddb14e6328e40d5b8a8760478c4eb9166f4c042560fe0cbb36b3c6daa",
     "extractInline": "bd25f4db3a5ce4251a5a38e4355417e213e86fb3297e5d65bc688c0d47ddcb21",
@@ -14,7 +14,7 @@
     "run": "4a86a71d83b69ca3eab8363ad6d8debafbee2bd00a18c8285909ae7e26a1b758"
   },
   "writing.js": {
-    "startCompose": "7af27cc1d43863b7e5b57141da7dca4ee7bb54a5a9c1475dd4098f43076c22a4",
+    "startCompose": "2dc693f175f58e78c87e0a1e037e972ccf22d3624421f151865af17355d1a129",
     "editDraft": "6f9979c1e54b2003bc8171bbfe799b2a0bfdc46c60c0b8cbe3119f462fde1462"
   },
   "folders.js": {

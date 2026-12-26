@@ -72,7 +72,9 @@
   const STARTED = "A message was started in the mail tab meanwhile, so it was left alone and nothing was opened.";
   // The composer opened as Reply, Reply all, Forward or New opens it (startCompose), for a
   // message that need not be the one in the reader. The quoted original loads none of the
-  // sender's remote pictures. Answers whether it opened.
+  // sender's remote pictures. A new message names no account to start in (startCompose gives the
+  // one whose folder the tab shows), so it goes from the account's own address: what an assistant
+  // writes does not depend on what the user has open. Answers whether it opened.
   async function openComposer(mode, id, free) {
     const me = $("account").textContent;
     hideReaderForCompose(true);
