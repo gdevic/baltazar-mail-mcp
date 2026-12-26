@@ -366,9 +366,10 @@ async function suite(provider) {
     expect(!second.error && second.value.put_away === true && second.value.opened === true && saves() === savesBefore + 2 && (await page.locator("#c-editor").innerText()).startsWith("Second") && await page.locator("#c-subject").inputValue() === "Second",
       "a message the assistant opened, of which the user has changed nothing, gives way to the assistant's next, and both are saved: " + second.text);
     expect(await until(async () => await tintOn() === "true true false"), "what the assistant wrote in the message now open is tinted: " + await tintOn());
-    // the newest undo entry is that of the message now open, and the entry of the one put away has left the history
+    // the newest undo entry is that of the message now open, and the entry of the one put away has left the history;
+    // the history moves on only once the save of the undo is done, which is after the text is taken back
     await page.click('#mcp-tint [data-act="undo"]');
-    expect(await until(async () => !(await page.locator("#c-editor").innerText()).startsWith("Second")) && !/AI: write the message's text/.test(await undoSays() || ""),
+    expect(await until(async () => !(await page.locator("#c-editor").innerText()).startsWith("Second") && !/AI: write the message's text/.test(await undoSays() || "")),
       "Undo takes back the text of the message now open, and the entry of the message put away is in the history no more: " + await undoSays());
     await page.click('#st-acts [data-act="redo"]');
     expect(await until(async () => (await page.locator("#c-editor").innerText()).startsWith("Second")), "and Redo puts it back");
