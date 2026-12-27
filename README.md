@@ -6,7 +6,7 @@
 
 This extension lets an AI assistant on your computer (Claude Code, or any client that speaks MCP) work with the mail in Baltazar Mail, for Yahoo™ Mail and Gmail™ alike: read and search messages, organise them, and prepare drafts. It never sends: only you press Send.
 
-Home page: [baltazarstudios.com/baltazar-mail](https://baltazarstudios.com/baltazar-mail/#ai), where AI access has a section of its own.
+Home page: [baltazarstudios.com/baltazar-mail](https://baltazarstudios.com/baltazar-mail/#ai), where AI access has its own section.
 
 ![Baltazar Mail with AI access: the marker in the header says "AI is writing a draft", and the reply the assistant wrote stands tinted in the composer under the bar "The assistant wrote the tinted text"](docs/screenshots/ai-access.png)
 
@@ -55,7 +55,7 @@ To go back to Baltazar Mail without AI access, put the app's own files back in t
 | `get_attachment` | One attachment, saved as a file |
 | `find_contacts` | People from the address book |
 | `mark_messages`, `move_messages` | Read or unread, starred or not; a move to another folder, Trash included (a draft moves to Trash only; the mail of a mailbox you added to your Yahoo account moves within that mailbox's folders) |
-| `create_folder`, `rename_folder` | A new folder; another name for one of your own |
+| `create_folder`, `rename_folder` | A new folder; another name for one of yours |
 | `draft_message` | A new message, reply or forward, saved to Drafts, and several of them one after another; the message you are writing added to, or changed anywhere in your own text; recipients added to it; formatting, pictures and attachments in either; a saved draft opened |
 | `list_rules`, `read_rule` | The rules in the order they run; one rule with what it did last |
 | `save_rule`, `delete_rule` | A rule made, changed or deleted |
@@ -68,7 +68,7 @@ To go back to Baltazar Mail without AI access, put the app's own files back in t
 - An assistant writes a message with the composer's own tools: the formats of its toolbar (colours, fonts, sizes, alignment, lists, indents, links), pictures in the text and attached files. A picture or a file it adds is one on this computer that it names by its path, read by the server; the folder of the pairing codes is never read for it. Video and sound go as attachments, as mail shows them nowhere else.
 - What an assistant wrote in a message stays marked until you save it: text tinted, a picture framed, an attached file marked in the Attached row and an added recipient marked in its field, under a bar that says so, which also says when it took something out. Undo takes back each change whole. The marks are never saved or sent.
 - An assistant that you ask for several messages writes them one after another. A message it wrote gives way to its next one and stays in Drafts, as long as you have changed nothing in it.
-- A mailbox you added to your Yahoo account has folders of its own. An assistant is told which mailbox each folder and message is of, moves that mailbox's mail within its own folders, and prepares a reply to its mail from its address, saved in its Draft folder, where that mailbox has an address to send from. Rules act on the mail of the Yahoo account only.
+- A mailbox you added to your Yahoo account has separate folders. An assistant is told which mailbox each folder and message is of, moves that mailbox's mail within its own folders, and prepares a reply to its mail from its address, saved in its Draft folder, where that mailbox has an address to send from. Rules act on the mail of the Yahoo account only.
 
 ## What it is built not to do
 
