@@ -1002,7 +1002,7 @@ function replay(wrote) {
 // own. A range whose text is gone (taken back, or deleted) drops out. What was taken out leaves
 // nothing to tint, so the bar says that too, while that change stands. The marking ends when the
 // user saves the message, and with the composer, which closes when the message is sent, put
-// away or dropped; the saves the composer and an assistant make by themselves leave it.
+// away or dropped; the composer's automatic saves and an assistant's saves leave it.
 const ADDED = "mcp-added";
 let tinted = [], typing = null;       // the ranges marked; and, during a replay, what has been typed so far
 const took = new Set();              // the changes standing that took something out

@@ -605,7 +605,7 @@ const TOOLS = [
       limit: { type: "integer", minimum: 1, maximum: 500, description: "How many of the newest messages to look at (300, or fewer where the mail service's requests cost quota)." }, account: ACCOUNT }, additionalProperties: false },
     run: (a, level) => ask(a.account, "testRule", { id: a.id, if: a.if, unless: a.unless, folder: a.folder, limit: a.limit }, { level, ms: ATTACH_MS }) },
   { name: "run_rules", annotations: CHANGES, level: () => 3,
-    description: `Runs rules now: one rule (id) or every rule that is on, over a folder (folder), over messages (ids), or over the folders each rule watches (a rule that watches none is run over a folder or messages). It never forwards or replies: rules do that once the user has switched them on, running by themselves or when the user runs them; the answer counts what was left out, and did says what was done. ${UNDO}`,
+    description: `Runs rules now: one rule (id) or every rule that is on, over a folder (folder), over messages (ids), or over the folders each rule watches (a rule that watches none is run over a folder or messages). It never forwards or replies: rules do that once the user has switched them on, as new mail comes or when the user runs them; the answer counts what was left out, and did says what was done. ${UNDO}`,
     inputSchema: { type: "object", properties: { id: RULE_ID, folder: { type: "string", description: `Over this folder's newest mail: ${FOLDER}.` }, ids: IDS, account: ACCOUNT }, additionalProperties: false },
     run: (a, level) => ask(a.account, "runRules", { id: a.id, folder: a.folder, ids: a.ids }, { level, ms: ATTACH_MS }) },
   { name: "rule_activity", annotations: READS, level: () => 3, mail: true,
