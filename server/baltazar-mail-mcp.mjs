@@ -567,7 +567,7 @@ const TOOLS = [
     run: (a, level) => ask(a.account, "draft", { mode: a.mode, id: a.id, to: a.to, cc: a.cc, bcc: a.bcc, subject: a.subject, body: a.body, html: a.html, open: a.open, after: a.after, edits: a.edits, ...draftFiles(a), detach: a.detach },
       { ms: ATTACH_MS, level }) },
   { name: "list_rules", annotations: READS, level: () => 3, mail: true,
-    description: `The user's mail rules, in the order they run, and syntax: how rules are written, for save_rule and test_rule. Rules sort, mark, forward and answer mail by themselves as it arrives, while the mail tab is open, or when run. ${RULE_IS}`,
+    description: `The user's mail rules, in the order they run, and syntax: how rules are written, for save_rule and test_rule. Rules sort, mark, forward and answer mail as it arrives, while the mail tab is open, or when run. ${RULE_IS}`,
     inputSchema: { type: "object", properties: { account: ACCOUNT }, additionalProperties: false },
     run: (a, level) => ask(a.account, "rules", {}, { level }) },
   { name: "read_rule", annotations: READS, level: () => 3, mail: true,
